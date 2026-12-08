@@ -1,0 +1,129 @@
+'use server'
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { and, desc, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { db } from '@/db'
+import { clients, clientMembers, users, pipelineDeals, onboardingSteps, type ContentType } from '@/db/schema'
+import { requireAgency, requireAdmin } from '@/lib/perm'
+import { KIND_LABEL, cleanUrl, isMkt, today } from '@/lib/format'
+import { ONBOARD_TEMPLATE } from '@/lib/onboarding'
+
+const done = (path: string, msg: string): never => { revalidatePath('/agency', 'layout'); redirect(`${path}?ok=${encodeURIComponent(msg)}`) }
+const fail = (path: string, msg: string): never => redirect(`${path}?err=${encodeURIComponent(msg)}`)
+const slugOf = async (id: string) => (await db.query.clients.findFirst({ where: eq(clients.id, id), columns: { slug: true } }))?.slug ?? ''
+const base = (slug: string) => `/agency/clients/${slug}`
+
+// deliverable types and targets from the settings form: kinds=blog&target_blog=4…
+function readTypes(fd: FormData): ContentType[] {
+  return fd.getAll('kinds').map(String).filter((k) => k in KIND_LABEL).map((kind) => {
+    const t = Number(fd.get(`target_${kind}`)); return Number.isFinite(t) && t > 0 ? { kind, target: Math.min(500, Math.round(t)) } : { kind }
+  })
+}
+
+export async function createClient(fd: FormData) {
+  await requireAdmin()
+  const name = String(fd.get('name') || '').trim(), slug = String(fd.get('slug') || '').trim().toLowerCase(), deal = String(fd.get('deal') || '')
+  const back = `/agency/clients/new${deal ? `?deal=${deal}` : ''}`
+  if (!name) fail(back, 'Give the client a name.')
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) fail(back, 'The web address name can only use lowercase letters, numbers and dashes.')
+  if (await db.query.clients.findFirst({ where: eq(clients.slug, slug) })) fail(back, 'Another client already uses that web address name.')
+  const types = readTypes(fd)
+  const [c] = await db.insert(clients).values({ name, slug, website: cleanUrl(String(fd.get('website') || '')), contentTypes: types }).returning()
+  const services = [types.some((t) => !isMkt(t.kind)) && 'seo', types.some((t) => isMkt(t.kind)) && 'marketing'].filter(Boolean) as string[]
+  if (deal && z.uuid().safeParse(deal).success) await db.update(pipelineDeals).set({ clientId: c.id, services, updatedAt: new Date() }).where(eq(pipelineDeals.id, deal))
+  else await db.insert(pipelineDeals).values({ name, website: c.website, services, stage: 'onboarding', signedOn: today(), clientId: c.id })
+  done(deal ? `/agency/pipeline/${deal}` : base(slug), 'Client added')
+}
+
+export async function saveAccount(id: string, fd: FormData) {
+  await requireAdmin()
+  const slug = await slugOf(id), name = String(fd.get('name') || '').trim(), logo = String(fd.get('logo') || '').trim()
+  if (!name) fail(`${base(slug)}/settings`, 'Give the client a name.')
+  if (logo && !/^https:\/\/\S+$/.test(logo)) fail(`${base(slug)}/settings`, 'The logo needs to be an https:// image address.')
+  const active = fd.get('active') !== '0'
+  await db.update(clients).set({ name, website: cleanUrl(String(fd.get('website') || '')), logoUrl: logo || null, active }).where(eq(clients.id, id))
+  done(active ? `${base(slug)}/settings` : '/agency', active ? 'Account saved' : 'Client archived')
+}
+
+export async function saveSettings(id: string, fd: FormData) {
+  await requireAdmin()
+  const slug = await slugOf(id), digits = (k: string) => String(fd.get(k) || '').replace(/\D/g, '') || null
+  const drive = String(fd.get('driveFolder') || '').trim().match(/(?:folders\/)?([A-Za-z0-9_-]{20,})/)?.[1] ?? null
+  await db.update(clients).set({
+    contentTypes: readTypes(fd), seoClientApproval: fd.get('seoApproval') === 'on', marketingClientApproval: fd.get('mktApproval') === 'on', reportInPortal: fd.get('report') === 'on',
+    googleAdsCustomer: digits('googleAds'), metaAdAccount: digits('meta'), tiktokAdvertiserId: digits('tiktok'), driveFolderId: drive,
+  }).where(eq(clients.id, id))
+  done(`${base(slug)}/settings`, 'Settings saved')
+}
+
+export async function saveSources(id: string, fd: FormData) {
+  await requireAgency()
+  const slug = await slugOf(id), get = (k: string) => String(fd.get(k) || '').trim() || null
+  const ga4 = get('ga4')
+  if (ga4 && !/^\d{6,12}$/.test(ga4)) fail(`${base(slug)}/connections`, 'The GA4 property ID is a number, like 312345678.')
+  await db.update(clients).set({ gscSite: get('gsc'), ga4Property: ga4, aiclicksDomain: get('aiclicks'), analyticsError: null }).where(eq(clients.id, id))
+  done(`${base(slug)}/connections`, 'Saved. Numbers arrive with the next nightly pull.')
+}
+
+// ── portal logins
+export async function addMember(clientId: string, fd: FormData) {
+  await requireAdmin()
+  const slug = await slugOf(clientId), back = `${base(slug)}/access`
+  const email = String(fd.get('email') || '').trim().toLowerCase(), role = fd.get('role') === 'viewer' ? 'viewer' : 'approver'
+  if (!z.email().safeParse(email).success) fail(back, 'That doesn’t look like an email address.')
+  let user = await db.query.users.findFirst({ where: eq(users.email, email) })
+  if (user?.agencyRole) fail(back, 'That person is on the Whissel team, so they already see everything.')
+  if (!user) [user] = await db.insert(users).values({ email, name: String(fd.get('name') || '').trim() || null }).returning()
+  await db.insert(clientMembers).values({ clientId, userId: user!.id, role }).onConflictDoUpdate({ target: [clientMembers.clientId, clientMembers.userId], set: { role } })
+  done(back, `${email} can sign in to the portal with an email link`)
+}
+export async function setMemberRole(clientId: string, userId: string, fd: FormData) {
+  await requireAdmin()
+  await db.update(clientMembers).set({ role: fd.get('role') === 'viewer' ? 'viewer' : 'approver' }).where(and(eq(clientMembers.clientId, clientId), eq(clientMembers.userId, userId)))
+  done(`${base(await slugOf(clientId))}/access`, 'Access updated')
+}
+export async function removeMember(clientId: string, userId: string) {
+  await requireAdmin()
+  await db.delete(clientMembers).where(and(eq(clientMembers.clientId, clientId), eq(clientMembers.userId, userId)))
+  done(`${base(await slugOf(clientId))}/access`, 'Portal access removed')
+}
+
+// ── onboarding steps
+const obBack = async (clientId: string, from?: FormDataEntryValue | null) => (from === 'all' ? '/agency/onboarding' : `${base(await slugOf(clientId))}/onboarding`)
+
+export async function startOnboarding(clientId: string) {
+  await requireAgency()
+  const c = await db.query.clients.findFirst({ where: eq(clients.id, clientId) })
+  if (!c) fail('/agency', 'Client not found.')
+  const seo = c!.contentTypes.some((t) => !isMkt(t.kind)), mkt = c!.contentTypes.some((t) => isMkt(t.kind))
+  const rows = ONBOARD_TEMPLATE.filter((t) => !t.needs || (t.needs === 'seo' ? seo : mkt)).map((t, n) => ({ clientId, section: t.section, title: t.title, owner: t.owner, details: t.details || null, sort: (n + 1) * 10 }))
+  await db.insert(onboardingSteps).values(rows)
+  done(`${base(c!.slug)}/onboarding`, `${rows.length} onboarding steps added`)
+}
+export async function addStep(clientId: string, fd: FormData) {
+  await requireAgency()
+  const title = String(fd.get('title') || '').trim().slice(0, 200), back = await obBack(clientId)
+  if (!title) fail(back, 'Name the step.')
+  const [last] = await db.select({ sort: onboardingSteps.sort }).from(onboardingSteps).where(eq(onboardingSteps.clientId, clientId)).orderBy(desc(onboardingSteps.sort)).limit(1)
+  const due = String(fd.get('due') || '')
+  await db.insert(onboardingSteps).values({ clientId, title, owner: fd.get('owner') === 'client' ? 'client' : 'team', section: String(fd.get('section') || '').trim().slice(0, 80) || 'Getting started',
+    details: String(fd.get('details') || '').trim().slice(0, 2000) || null, due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null, sort: (last?.sort ?? 0) + 10 })
+  done(back, 'Step added')
+}
+export async function updateStep(stepId: string, fd: FormData) {
+  const me = await requireAgency()
+  const step = await db.query.onboardingSteps.findFirst({ where: eq(onboardingSteps.id, stepId) })
+  if (!step) fail('/agency/onboarding', 'Step not found.')
+  const back = await obBack(step!.clientId, fd.get('from')), field = String(fd.get('field'))
+  if (field === 'done') { const on = fd.get('done') === 'on'; await db.update(onboardingSteps).set({ doneAt: on ? new Date() : null, doneBy: on ? me.id : null }).where(eq(onboardingSteps.id, stepId)) }
+  if (field === 'assignee') await db.update(onboardingSteps).set({ assigneeId: String(fd.get('assignee') || '') || null }).where(eq(onboardingSteps.id, stepId))
+  if (field === 'due') { const d = String(fd.get('due') || ''); await db.update(onboardingSteps).set({ due: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null }).where(eq(onboardingSteps.id, stepId)) }
+  if (field === 'remove') await db.delete(onboardingSteps).where(eq(onboardingSteps.id, stepId))
+  done(back, field === 'remove' ? 'Step removed' : 'Saved')
+}
+export async function finishOnboarding(dealId: string, slug: string) {
+  await requireAgency()
+  await db.update(pipelineDeals).set({ stage: 'active', onboardedOn: today(), updatedAt: new Date() }).where(eq(pipelineDeals.id, dealId))
+  done(base(slug), 'Marked active: onboarding is closed')
+}

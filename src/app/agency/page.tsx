@@ -1,0 +1,58 @@
+import Link from 'next/link'
+import { clientOverview, onboardingClientCount } from '@/lib/data'
+import { getMe, isAdmin } from '@/lib/perm'
+import { PLAT, shortUrl } from '@/lib/format'
+import { ClientLogo } from '@/components/ClientLogo'
+import { PageHead } from '@/components/PageHead'
+import { Stat } from '@/components/Stat'
+import { TierPill } from '@/components/Pills'
+import { RowLink } from '@/components/Buttons'
+
+const FILTERS = [['', 'All clients'], ['seo', 'SEO'], ['marketing', 'Marketing'], ['both', 'Both']] as const
+
+export default async function AllClients({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
+  const { s = '' } = await searchParams
+  const [me, rows, hidden] = await Promise.all([getMe(), clientOverview(), onboardingClientCount()])
+  const match = (r: (typeof rows)[number], f: string) =>
+    f === 'seo' ? r.seo.length > 0 : f === 'marketing' ? r.mkt.length > 0 : f === 'both' ? r.seo.length > 0 && r.mkt.length > 0 : f === 'gaps' ? r.gaps.length > 0 : true
+  const list = rows.filter((r) => match(r, s))
+  const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r), 0)
+  const gaps = rows.filter((r) => r.gaps.length).length
+  return (
+    <>
+      <PageHead title="All clients" note={hidden ? <Link href="/agency/onboarding" className="-mt-3 mb-4 inline-block text-[13px] text-muted no-underline hover:text-orange-soft">{hidden} client{hidden === 1 ? ' is' : 's are'} onboarding and hidden here · see Onboarding →</Link> : null}>
+        {isAdmin(me) && <Link href="/agency/clients/new" className="btn btn-primary">+ Add client</Link>}
+      </PageHead>
+      <div className="stats grid-cols-1 sm:grid-cols-3">
+        <Stat label="Active clients" value={rows.length} note={`${rows.filter((r) => r.seo.length && r.mkt.length).length} use both hubs`} />
+        <Stat label="SEO clients" value={rows.filter((r) => r.seo.length).length} note={`${sum((r) => r.seoOpen)} deliverables in progress`} />
+        <Stat label="Marketing clients" value={rows.filter((r) => r.mkt.length).length} note={`${sum((r) => r.mktOpen)} creative in progress`} />
+      </div>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+        <nav className="chips" aria-label="Filter">
+          {FILTERS.map(([k, l]) => <Link key={k} href={k ? `/agency?s=${k}` : '/agency'} aria-current={s === k ? 'page' : undefined}>{l}<b>{rows.filter((r) => match(r, k)).length}</b></Link>)}
+        </nav>
+        {gaps > 0 && <Link href={s === 'gaps' ? '/agency' : '/agency?s=gaps'} className={`pill pill-amber px-3 py-1.5 text-[13px] normal-case tracking-normal no-underline ${s === 'gaps' ? 'ring-2 ring-amber' : ''}`}>{gaps} need setup</Link>}
+      </div>
+      <div className="panel overflow-x-auto p-1.5">
+        <table className="table">
+          <thead><tr><th>Client</th><th>Tier</th><th>Services</th><th>Ads running</th><th>Setup</th><th>Portal</th><th aria-label="Open" /></tr></thead>
+          <tbody>
+            {list.map((r) => (
+              <RowLink key={r.c.id} href={`/agency/clients/${r.c.slug}`}>
+                <td className="h-16"><div className="flex items-center gap-3"><ClientLogo client={r.c} /><div className="grid min-w-0 gap-0.5"><Link href={`/agency/clients/${r.c.slug}`} className="font-bold no-underline hover:underline">{r.c.name}</Link>{r.c.website && <span className="text-xs text-muted">{shortUrl(r.c.website)}</span>}</div></div></td>
+                <td>{r.deal?.tier ? <TierPill tier={r.deal.tier} /> : <span className="sm">—</span>}</td>
+                <td><span className="flex gap-1.5">{r.seo.length > 0 && <span className="pill pill-orange">SEO</span>}{r.mkt.length > 0 && <span className="pill pill-blue">Marketing</span>}</span></td>
+                <td>{r.running.some((x) => x.n) ? r.running.filter((x) => x.n).map((x) => <span key={x.platform} className="mr-3 whitespace-nowrap">{PLAT[x.platform]} <b>{x.n}</b></span>) : <span className="sm">{r.mkt.length ? (r.plats.length ? 'Paused' : 'No ad accounts') : '—'}</span>}</td>
+                <td>{r.gaps.length ? <span className="text-[13px] font-semibold text-amber" title={`Missing ${r.gaps.join(', ')}`}>! Missing {r.gaps.length > 1 ? `${r.gaps.length} links` : r.gaps[0]}</span> : <span className="text-[13px] font-semibold text-green">✓ Connected</span>}</td>
+                <td className="text-[13px] text-muted">{r.logins ? `${r.logins} login${r.logins > 1 ? 's' : ''}` : '—'}</td>
+                <td className="w-6 text-right text-xl text-muted" aria-hidden>›</td>
+              </RowLink>
+            ))}
+            {!list.length && <tr><td colSpan={7} className="py-10 text-center text-muted">No clients match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}

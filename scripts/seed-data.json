@@ -1,0 +1,972 @@
+{
+ "clients": [
+  {
+   "slug": "k1speed",
+   "name": "K1 Speed Canada",
+   "website": "https://www.k1speed.ca",
+   "logo": "/client-logos/k1speed.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 15
+    },
+    {
+     "kind": "location",
+     "target": 4
+    },
+    {
+     "kind": "experience",
+     "target": 4
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": "sc-domain:k1speed.ca",
+   "ga4": "374479806",
+   "ai": "8445ca54-6215-4298-a106-43182f6b248d",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "legacy-garage-doors",
+   "name": "Legacy Garage Doors",
+   "website": "https://legacygaragedoors.ca",
+   "logo": "/client-logos/legacy-garage-doors.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    },
+    {
+     "kind": "ad",
+     "target": 2
+    }
+   ],
+   "gsc": "sc-domain:legacygaragedoors.ca",
+   "ga4": "494559113",
+   "ai": "93325e4c-1328-4e80-a774-76fe31c7ceb5",
+   "gads": null,
+   "meta": "act_1029384756",
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "low",
+   "stage": "active"
+  },
+  {
+   "slug": "galaxy-plumbing",
+   "name": "Galaxy Plumbing",
+   "website": "https://www.galaxyplumbinginc.ca",
+   "logo": "/client-logos/galaxy-plumbing.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 10
+    },
+    {
+     "kind": "location",
+     "target": 4
+    },
+    {
+     "kind": "service",
+     "target": 4
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": "sc-domain:galaxyplumbinginc.ca",
+   "ga4": "334707713",
+   "ai": "7c64dddf-d253-4282-9b4c-fa80babe6846",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "high",
+   "stage": "active"
+  },
+  {
+   "slug": "fx-productions-canada",
+   "name": "FX Productions Canada",
+   "website": "https://fxproductionscanada.com",
+   "logo": "/client-logos/fx-productions-canada.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 10
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "industry",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": "https://fxproductionscanada.com/",
+   "ga4": "428580988",
+   "ai": "b98cadab-48a0-4cfd-9037-c2e19d07522c",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "axis-therapy",
+   "name": "Axis Therapy & Performance",
+   "website": "https://axistherapy.com",
+   "logo": "/client-logos/axis-therapy.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "industry",
+     "target": 0
+    },
+    {
+     "kind": "benefit",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    },
+    {
+     "kind": "ad",
+     "target": 4
+    },
+    {
+     "kind": "landing",
+     "target": 1
+    },
+    {
+     "kind": "video",
+     "target": 2
+    },
+    {
+     "kind": "graphic",
+     "target": 6
+    }
+   ],
+   "gsc": "sc-domain:axistherapy.com",
+   "ga4": "372252471",
+   "ai": "5c038590-57a0-4e5a-ba84-5add5869663a",
+   "gads": "1234567890",
+   "meta": null,
+   "tt": null,
+   "drive": "1AxisPhotosFolderSample0001",
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": true,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "cebis",
+   "name": "CEBIS",
+   "website": "https://cebisusa.com",
+   "logo": "/client-logos/cebis.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": "https://cebisusa.com/",
+   "ga4": "557773521",
+   "ai": "5f20c3a4-a719-4756-83fe-277b96871734",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "high",
+   "stage": "active"
+  },
+  {
+   "slug": "pro-north-medical",
+   "name": "Pro North Medical",
+   "website": "https://pronorthmedical.ca",
+   "logo": "/client-logos/pro-north-medical.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "collection",
+     "target": 0
+    },
+    {
+     "kind": "product",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    },
+    {
+     "kind": "ad",
+     "target": 4
+    },
+    {
+     "kind": "landing",
+     "target": 1
+    }
+   ],
+   "gsc": "sc-domain:pronorthmedical.ca",
+   "ga4": "345918549",
+   "ai": null,
+   "gads": "1234567890",
+   "meta": "act_1029384756",
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "low",
+   "stage": "active"
+  },
+  {
+   "slug": "motiv-pilates",
+   "name": "MOTIV Pilates",
+   "website": "https://motivpilates.com",
+   "logo": "/client-logos/motiv-pilates.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": null,
+   "ga4": "377799780",
+   "ai": "3f8b41ce-25b4-4a0f-842d-35c06df8648b",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "muskoka-rock-company",
+   "name": "Muskoka Rock Company",
+   "website": "https://www.muskokarockcompany.com",
+   "logo": "/client-logos/muskoka-rock-company.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": null,
+   "ga4": null,
+   "ai": null,
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "high",
+   "stage": "active"
+  },
+  {
+   "slug": "ontario-limestone-company",
+   "name": "Ontario Limestone Company",
+   "website": "https://www.ontariolimestonecompany.ca",
+   "logo": "/client-logos/ontario-limestone-company.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "product",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": null,
+   "ga4": null,
+   "ai": null,
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "low",
+   "stage": "active"
+  },
+  {
+   "slug": "stone-haven-developments",
+   "name": "Stone Haven Developments",
+   "website": "https://stonehavendevelopments.com",
+   "logo": "/client-logos/stone-haven-developments.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": "sc-domain:stonehavendevelopments.com",
+   "ga4": "487681499",
+   "ai": "cb8a2c92-91bf-4c77-9229-32349fe2fc9b",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "cottage-vacations",
+   "name": "Cottage Vacations",
+   "website": "https://www.cottagevacations.com",
+   "logo": "/client-logos/cottage-vacations.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 15
+    },
+    {
+     "kind": "service",
+     "target": 5
+    },
+    {
+     "kind": "location",
+     "target": 5
+    },
+    {
+     "kind": "rental",
+     "target": 5
+    },
+    {
+     "kind": "area",
+     "target": 5
+    },
+    {
+     "kind": "owner",
+     "target": 5
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    },
+    {
+     "kind": "ad",
+     "target": 4
+    },
+    {
+     "kind": "landing",
+     "target": 1
+    },
+    {
+     "kind": "video",
+     "target": 1
+    }
+   ],
+   "gsc": "sc-domain:cottagevacations.com",
+   "ga4": "349864953",
+   "ai": "874aafd1-6215-4298-a106-43182f6b248d",
+   "gads": "1234567890",
+   "meta": "act_1029384756",
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "cv-real-estate",
+   "name": "CV Real Estate",
+   "website": "https://cvrealestate.com",
+   "logo": "/client-logos/cv-real-estate.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 10
+    },
+    {
+     "kind": "industry",
+     "target": 4
+    },
+    {
+     "kind": "location",
+     "target": 4
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    },
+    {
+     "kind": "ad",
+     "target": 2
+    }
+   ],
+   "gsc": "sc-domain:cvrealestate.com",
+   "ga4": "341974787",
+   "ai": "4c56535d-33ec-444e-83cd-c318dbceecea",
+   "gads": null,
+   "meta": "act_1029384756",
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "high",
+   "stage": "active"
+  },
+  {
+   "slug": "whissel-strategies",
+   "name": "Whissel Strategies",
+   "website": "https://whisselstrategies.com",
+   "logo": "/client-logos/whissel-strategies.svg",
+   "types": [
+    {
+     "kind": "blog",
+     "target": 0
+    },
+    {
+     "kind": "service",
+     "target": 0
+    },
+    {
+     "kind": "industry",
+     "target": 0
+    },
+    {
+     "kind": "location",
+     "target": 0
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    }
+   ],
+   "gsc": "sc-domain:whisselstrategies.com",
+   "ga4": "476207931",
+   "ai": "f779a775-54ba-48c8-9cf5-133f8e15fd01",
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "low",
+   "stage": "active"
+  },
+  {
+   "slug": "paib-insurance",
+   "name": "PAIB Insurance",
+   "website": null,
+   "logo": "/client-logos/paib-insurance.svg",
+   "types": [
+    {
+     "kind": "ad",
+     "target": 2
+    }
+   ],
+   "gsc": null,
+   "ga4": null,
+   "ai": null,
+   "gads": null,
+   "meta": "act_1029384756",
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "mid",
+   "stage": "active"
+  },
+  {
+   "slug": "shinetek-detailing",
+   "name": "ShineTek Detailing",
+   "website": null,
+   "logo": "/client-logos/shinetek-detailing.svg",
+   "types": [
+    {
+     "kind": "ad",
+     "target": 2
+    }
+   ],
+   "gsc": null,
+   "ga4": null,
+   "ai": null,
+   "gads": null,
+   "meta": "act_1029384756",
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "high",
+   "stage": "active"
+  },
+  {
+   "slug": "mill-creek-coffee",
+   "name": "Mill Creek Coffee",
+   "website": null,
+   "logo": "/client-logos/mill-creek-coffee.svg",
+   "types": [
+    {
+     "kind": "ad",
+     "target": 2
+    }
+   ],
+   "gsc": null,
+   "ga4": null,
+   "ai": null,
+   "gads": "1234567890",
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": null,
+   "mktAppr": true,
+   "report": null,
+   "tier": "low",
+   "stage": "active"
+  },
+  {
+   "slug": "northside-physio",
+   "name": "Northside Physio",
+   "website": "https://northsidephysio.ca",
+   "logo": null,
+   "types": [
+    {
+     "kind": "blog",
+     "target": 4
+    },
+    {
+     "kind": "location",
+     "target": 2
+    },
+    {
+     "kind": "gbp",
+     "target": 4
+    },
+    {
+     "kind": "ad",
+     "target": 2
+    },
+    {
+     "kind": "graphic",
+     "target": 4
+    }
+   ],
+   "gsc": null,
+   "ga4": null,
+   "ai": null,
+   "gads": null,
+   "meta": null,
+   "tt": null,
+   "drive": null,
+   "seoAppr": true,
+   "mktAppr": true,
+   "report": null,
+   "tier": "high",
+   "stage": "onboarding"
+  }
+ ],
+ "deals": [
+  {
+   "name": "Lakeshore Dental",
+   "website": "https://lakeshoredental.ca",
+   "contact_name": "Dr. Tom Reid",
+   "contact_email": null,
+   "services": [
+    "seo"
+   ],
+   "tier": "low",
+   "stage": "onboarding",
+   "pitched_on": null,
+   "signed_on": "2026-12-05",
+   "onboarded_on": null,
+   "lost_on": null,
+   "lost_reason": null,
+   "notes": null
+  },
+  {
+   "name": "Barrie Family Dentistry",
+   "website": "https://barriefamilydentistry.ca",
+   "contact_name": "Anna Cole",
+   "contact_email": null,
+   "services": [
+    "seo"
+   ],
+   "tier": "mid",
+   "stage": "prospect",
+   "pitched_on": null,
+   "signed_on": null,
+   "onboarded_on": null,
+   "lost_on": null,
+   "lost_reason": null,
+   "notes": "Met at the chamber event. Wants a call in January."
+  },
+  {
+   "name": "Georgian Bay Marina",
+   "website": "https://gbmarina.ca",
+   "contact_name": null,
+   "contact_email": null,
+   "services": [
+    "marketing"
+   ],
+   "tier": null,
+   "stage": "prospect",
+   "pitched_on": null,
+   "signed_on": null,
+   "onboarded_on": null,
+   "lost_on": null,
+   "lost_reason": null,
+   "notes": null
+  },
+  {
+   "name": "Orillia Auto Group",
+   "website": "https://orilliaautogroup.ca",
+   "contact_name": "Mike Tran",
+   "contact_email": null,
+   "services": [
+    "seo",
+    "marketing"
+   ],
+   "tier": "high",
+   "stage": "pitched",
+   "pitched_on": "2026-12-01",
+   "signed_on": null,
+   "onboarded_on": null,
+   "lost_on": null,
+   "lost_reason": null,
+   "notes": "Proposal sent: SEO + Google and Meta ads."
+  },
+  {
+   "name": "Simcoe Yoga Studio",
+   "website": "https://simcoeyoga.ca",
+   "contact_name": null,
+   "contact_email": null,
+   "services": [
+    "marketing"
+   ],
+   "tier": "low",
+   "stage": "pitched",
+   "pitched_on": "2026-11-24",
+   "signed_on": null,
+   "onboarded_on": null,
+   "lost_on": null,
+   "lost_reason": null,
+   "notes": null
+  },
+  {
+   "name": "Harbour Kitchens",
+   "website": "https://harbourkitchens.ca",
+   "contact_name": null,
+   "contact_email": null,
+   "services": [
+    "marketing"
+   ],
+   "tier": "mid",
+   "stage": "lost",
+   "pitched_on": null,
+   "signed_on": "2026-03-10",
+   "onboarded_on": "2026-03-24",
+   "lost_on": "2026-11-15",
+   "lost_reason": "Budget cut or paused (slow season, may come back in spring)",
+   "notes": null
+  },
+  {
+   "name": "Summit Roofing",
+   "website": "https://summitroofing.ca",
+   "contact_name": null,
+   "contact_email": null,
+   "services": [
+    "seo"
+   ],
+   "tier": "low",
+   "stage": "lost",
+   "pitched_on": null,
+   "signed_on": "2025-09-01",
+   "onboarded_on": "2025-09-20",
+   "lost_on": "2026-08-30",
+   "lost_reason": "Went with another agency",
+   "notes": null
+  }
+ ],
+ "onboarding": [
+  {
+   "section": "Getting started",
+   "title": "Contract signed",
+   "details": null,
+   "owner": "team",
+   "due": null,
+   "sort": 10,
+   "answer": null,
+   "done_at": "2026-12-02T15:00:00Z"
+  },
+  {
+   "section": "Getting started",
+   "title": "Kickoff call",
+   "details": "Goals, top services, areas to win, who approves work.",
+   "owner": "team",
+   "due": null,
+   "sort": 20,
+   "answer": null,
+   "done_at": "2026-12-04T15:00:00Z"
+  },
+  {
+   "section": "Getting started",
+   "title": "Send the portal login",
+   "details": "Account page \u2192 Portal access.",
+   "owner": "team",
+   "due": null,
+   "sort": 30,
+   "answer": null,
+   "done_at": "2026-12-04T16:00:00Z"
+  },
+  {
+   "section": "About your business",
+   "title": "Business details",
+   "details": "Business name as it should appear, phone, address, hours, and the towns or areas you serve.",
+   "owner": "client",
+   "due": null,
+   "sort": 40,
+   "answer": "Northside Physiotherapy & Wellness \u00b7 (705) 555-0142 \u00b7 210 Main St N \u00b7 Mon\u2013Fri 7\u20137, Sat 9\u20132 \u00b7 Barrie, Innisfil, Oro-Medonte",
+   "done_at": "2026-12-05T14:00:00Z"
+  },
+  {
+   "section": "About your business",
+   "title": "Your top services and goals",
+   "details": "Which services or products matter most, and what a good result looks like for you in the next 6 months.",
+   "owner": "client",
+   "due": null,
+   "sort": 50,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "About your business",
+   "title": "Main competitors",
+   "details": "Two to five businesses you compete with (names or websites).",
+   "owner": "client",
+   "due": null,
+   "sort": 60,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "About your business",
+   "title": "Logo and brand files",
+   "details": "Paste a Google Drive or Dropbox link with your logo, colours, fonts and any photos we can use.",
+   "owner": "client",
+   "due": null,
+   "sort": 70,
+   "answer": "https://drive.google.com/drive/folders/northside-brand",
+   "done_at": "2026-12-05T14:10:00Z"
+  },
+  {
+   "section": "Access",
+   "title": "Google Search Console access",
+   "details": "In Search Console: Settings \u2192 Users and permissions \u2192 Add user. Use the email from your welcome email, with Restricted permission.",
+   "owner": "client",
+   "due": null,
+   "sort": 80,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Access",
+   "title": "Google Analytics access",
+   "details": "In Google Analytics: Admin \u2192 Property access management \u2192 + \u2192 Add users. Use the email from your welcome email, with the Viewer role.",
+   "owner": "client",
+   "due": null,
+   "sort": 90,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Access",
+   "title": "Website access",
+   "details": "Add a user for us on your website (WordPress, Shopify, Wix\u2026) with the email from your welcome email. Please don\u2019t type passwords here.",
+   "owner": "client",
+   "due": null,
+   "sort": 100,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Access",
+   "title": "Meta (Facebook and Instagram) access",
+   "details": "In Meta Business Suite: Settings \u2192 Partners \u2192 Add partner. We\u2019ll send you our Business ID.",
+   "owner": "client",
+   "due": null,
+   "sort": 110,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Our setup",
+   "title": "Link Search Console, GA4 and AIclicks",
+   "details": "Account page \u2192 Connections.",
+   "owner": "team",
+   "due": "2026-12-12",
+   "sort": 120,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Our setup",
+   "title": "Link the ad accounts",
+   "details": "Account page \u2192 Settings \u2192 Ad accounts.",
+   "owner": "team",
+   "due": "2026-12-12",
+   "sort": 130,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Our setup",
+   "title": "Keyword and competitor research",
+   "details": null,
+   "owner": "team",
+   "due": "2026-12-12",
+   "sort": 140,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Our setup",
+   "title": "Write the SEO strategy",
+   "details": "SEO Hub \u2192 Strategy.",
+   "owner": "team",
+   "due": "2026-12-12",
+   "sort": 150,
+   "answer": null,
+   "done_at": null
+  },
+  {
+   "section": "Our setup",
+   "title": "Plan the first month of deliverables",
+   "details": null,
+   "owner": "team",
+   "due": "2026-12-12",
+   "sort": 160,
+   "answer": null,
+   "done_at": null
+  }
+ ]
+}
