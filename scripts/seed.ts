@@ -5,6 +5,7 @@ import 'dotenv/config'
 import { readFileSync } from 'node:fs'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import * as s from '../src/db/schema'
 
 type SeedClient = {
@@ -61,8 +62,8 @@ async function main() {
     // deliverables: last month (mostly live), this month (in progress), next month (being written)
     await seedDeliverables(row, c.types, team)
 
-    // 56 days of made-up numbers
-    const days = Array.from({ length: 56 }, (_, i) => iso(new Date(today.getTime() - (i + 1) * 864e5)))
+    // 70 days of made-up numbers (covers last month for the report)
+    const days = Array.from({ length: 70 }, (_, i) => iso(new Date(today.getTime() - (i + 1) * 864e5)))
     if (c.gsc) {
       const base = 10 + rnd() * 60
       await db.insert(s.analyticsDaily).values(days.map((day, i) => ({ clientId: row.id, day, clicks: Math.round(base * (0.8 + rnd() * 0.4) * (i < 28 ? 1.08 : 1)), impressions: Math.round(base * 30 * (0.8 + rnd() * 0.4)),
@@ -72,8 +73,10 @@ async function main() {
       if (!linked) continue
       const spend = 20 + rnd() * 60, ads = 2 + Math.floor(rnd() * 8)
       await db.insert(s.adMetricsDaily).values(days.map((day) => ({ clientId: row.id, platform, day, spend: Number((spend * (0.7 + rnd() * 0.6)).toFixed(2)), impressions: Math.round(spend * 90 * (0.7 + rnd() * 0.6)),
-        clicks: Math.round(spend * 1.6 * (0.7 + rnd() * 0.6)), conversions: Number((rnd() * 3).toFixed(1)), conversionValue: 0, activeAds: ads })))
+        clicks: Math.round(spend * 1.6 * (0.7 + rnd() * 0.6)), conversions: Number((rnd() * 3).toFixed(1)), conversionValue: c.slug === 'pro-north-medical' && platform === 'google' ? Number((spend * (2 + rnd() * 3)).toFixed(2)) : 0, activeAds: ads,
+        landingPageViews: platform === 'meta' ? Math.round(spend * 1.1 * (0.7 + rnd() * 0.6)) : 0, calls: platform === 'google' ? Math.round(rnd() * 3) : 0 })))
     }
+    if (c.gads || c.meta) await seedMarketing(row)
   }
 
   // prospects, pitches and lost deals that aren't clients
@@ -121,25 +124,23 @@ function article(kw: string, client: string) {
 async function seedDeliverables(c: Client, types: { kind: string; target?: number | null }[], team: User[]) {
   const [jaden, mark, , alex] = team
   const now = new Date(), svc = SERVICE[c.slug] ?? c.name.split(' ')[0].toLowerCase() + ' services', site = (c.website ?? `https://${c.slug}.com`).replace(/\/$/, '')
-  // marketing deliverables: just enough for the Agency Hub counts
-  const mkt = types.filter((t) => MKT.includes(t.kind))
-  if (mkt.length) await db.insert(s.contentItems).values(mkt.flatMap((t) => Array.from({ length: Math.min(t.target || 2, 4) }, () => ({ clientId: c.id, kind: t.kind, status: pick(['planned', 'drafting', 'internal_qa', 'approved', 'published']), period: monthOf(0), keyword: `${t.kind} ${Math.floor(rnd() * 90 + 10)}` }))))
   const months: [number, string[]][] = [[-2, ['published', 'published', 'optimized']], [-1, ['published', 'published', 'published', 'scheduled', 'optimized']],
     [0, ['planned', 'drafting', 'needs_image', 'internal_qa', 'internal_qa', 'final_qa', 'qa_failed', 'client_review', 'changes_requested', 'approved', 'approved', 'scheduled', 'published', 'published']],
     [1, ['planned', 'planned', 'drafting', 'drafting', 'internal_qa', 'internal_qa', 'final_qa', 'client_review', 'approved']]]
   const usedKw = new Set<string>()
-  for (const t of types.filter((x) => !MKT.includes(x.kind))) {
-    const pool = TOPICS[t.kind] ?? TOPICS.blog
+  for (const t of types) {
+    const mk = MKT.includes(t.kind), pool = TOPICS[t.kind] ?? TOPICS.blog
     for (const [off, statuses] of months) {
       const m = monthOf(off), n = t.kind === 'gbp' ? 4 : Math.max(2, Math.min(t.target || 3, off < 0 ? 4 : 8))
       for (let k = 0; k < n; k++) {
         const status = pick(statuses)
         let kw = ''
-        for (let tries = 0; tries < 12 && (!kw || usedKw.has(kw)); tries++) kw = pick(pool).replace('{s}', svc).replace('{c}', pick(CITIES)) + ((t.kind === 'blog' && rnd() < 0.5) || tries > 4 ? ` ${pick(CITIES)}` : '')
+        for (let tries = 0; tries < 12 && (!kw || usedKw.has(kw)); tries++) kw = mk ? `${pick(MK_NAMES[t.kind])} ${pick(SEASON)}${tries > 3 ? ` ${k + 1}` : ''}` : pick(pool).replace('{s}', svc).replace('{c}', pick(CITIES)) + ((t.kind === 'blog' && rnd() < 0.5) || tries > 4 ? ` ${pick(CITIES)}` : '')
         usedKw.add(kw)
         const live = ['published', 'optimized'].includes(status), written = !['planned'].includes(status), planned = dayIn(m, k, n)
         // live pieces went out on or before today
         const date = live && planned > iso(now) ? iso(new Date(now.getTime() - (1 + (k % 5)) * 864e5)) : planned
+        if (mk) { await seedCreative(c, t.kind, status === 'final_qa' ? 'client_review' : status, m, date, kw, site, team); continue }
         const title = t.kind === 'gbp' ? null : kw.replace(/(^|\s)\S/g, (x) => x.toUpperCase())
         const [it] = await db.insert(s.contentItems).values({
           clientId: c.id, kind: t.kind, status, period: m, slot: t.kind === 'gbp' ? k + 1 : null,
@@ -190,6 +191,84 @@ async function seedDeliverables(c: Client, types: { kind: string; target?: numbe
       }
     }
   }
+}
+
+const MK_NAMES: Record<string, string[]> = {
+  ad: ['Book a free consult', 'New client offer', 'Gift card promo', 'Weekday special', 'Holiday campaign', 'Retargeting: site visitors', 'Brand awareness', 'Last-minute booking'],
+  landing: ['Free consult offer', 'Holiday gift cards', 'New client special', 'Group bookings', 'Spring open house'],
+  video: ['Meet the team reel', 'Customer story', 'Behind the scenes', 'How it works explainer', 'FAQ short'],
+  graphic: ['Holiday hours post', 'Review highlight', 'Offer story', 'Team spotlight', 'Event announcement', 'Tip of the week'],
+}
+const SEASON = ['Dec', 'Winter', 'Q1', 'Jan', 'Feb', 'Spring']
+const PLATFORM: Record<string, string[]> = { ad: ['Meta (Facebook & Instagram)', 'Google Search', 'Meta (Facebook & Instagram)'], video: ['Instagram Reels', 'TikTok', 'YouTube Shorts'], graphic: ['Social post', 'Story', 'Ad creative'] }
+
+// one marketing deliverable and the QA trail it took (Diego, then the client)
+async function seedCreative(c: Client, kind: string, status: string, m: string, date: string, name: string, site: string, team: User[]) {
+  const [, , diego, alex] = team, now = new Date(), live = ['published', 'optimized'].includes(status), written = status !== 'planned'
+  const slug = slugify(name), page = `${site}/lp/${slug}/`
+  const [it] = await db.insert(s.contentItems).values({
+    clientId: c.id, kind, status, period: m, keyword: name,
+    title: kind === 'ad' ? `${name.split(' ').slice(0, 3).join(' ')} at ${c.name}`.slice(0, 40) : kind === 'landing' ? name : kind === 'graphic' ? `${name}: see you soon` : name,
+    category: PLATFORM[kind] ? pick(PLATFORM[kind]) : null, cta: kind === 'ad' ? pick(['Learn more', 'Book now', 'Get quote']) : kind === 'graphic' ? '1080 × 1350' : null,
+    body: written ? (kind === 'ad' ? `Looking for a team you can trust? ${c.name} makes it easy. Book this week and we’ll take care of the rest.` : `Keep it short and upbeat. Use the brand colours and end with a clear way to book.`) : null,
+    content: kind === 'video' && written ? 'Scene 1: wide shot of the team (on screen: “Meet the crew”)\nScene 2: close-ups at work\nScene 3: logo and “Book today”' : kind === 'landing' && written ? article(name, c.name) : null,
+    metaDescription: written && kind !== 'landing' ? (kind === 'ad' ? 'Friendly local team. Fast quotes.' : `${name} from ${c.name}. Tap to learn more.`) : null,
+    urlSlug: kind === 'landing' ? `lp/${slug}` : null, linkedUrl: kind === 'ad' ? `${site}/lp/${slugify(pick(MK_NAMES.landing))}/` : null,
+    docUrl: written ? 'https://drive.google.com/drive/folders/sample' : null, liveUrl: live ? (kind === 'landing' ? page : kind === 'ad' ? null : 'https://www.instagram.com/p/sample/') : null,
+    publishDate: ['approved', 'scheduled'].includes(status) || live ? date : null, publishedAt: live ? new Date(`${date}T16:00:00Z`) : null, createdBy: alex.id,
+  }).returning()
+  const at = (h: number) => new Date(now.getTime() - h * 3600e3)
+  if (['client_review', 'changes_requested', 'approved', 'scheduled', 'published', 'optimized'].includes(status)) {
+    await db.insert(s.statusLog).values({ itemId: it.id, fromStatus: 'drafting', toStatus: 'internal_qa', byUser: alex.id, via: 'team', createdAt: at(100) })
+    await db.insert(s.qaReviews).values({ itemId: it.id, clientId: c.id, reviewerId: diego.id, stage: 'marketing', passed: true, createdAt: at(80) })
+    await db.insert(s.statusLog).values({ itemId: it.id, fromStatus: 'internal_qa', toStatus: 'client_review', byUser: diego.id, via: 'marketing', createdAt: at(80) })
+  }
+  if (status === 'qa_failed') {
+    await db.insert(s.qaReviews).values({ itemId: it.id, clientId: c.id, reviewerId: diego.id, stage: 'marketing', passed: false, comment: 'Headline is over the limit for Meta. Trim it.', createdAt: at(10) })
+    await db.insert(s.comments).values({ itemId: it.id, clientId: c.id, userId: diego.id, author: 'Diego', body: 'Marketing QA: Headline is over the limit for Meta. Trim it.', internal: true, createdAt: at(10) })
+  }
+  if (status === 'changes_requested') await db.insert(s.approvals).values({ itemId: it.id, clientId: c.id, decision: 'changes_requested', comment: 'Can we try a brighter photo?', createdAt: at(30) })
+}
+
+// ads running now, last month's report numbers, and leads (all invented)
+const FIRST = ['Alex', 'Jordan', 'Sam', 'Taylor', 'Morgan', 'Casey', 'Riley', 'Jamie', 'Avery', 'Quinn', 'Drew', 'Parker']
+const LAST = ['Smith', 'Brown', 'Wilson', 'Martin', 'Lee', 'Clark', 'Walker', 'Young', 'King', 'Scott']
+async function seedMarketing(c: Client) {
+  const site = (c.website ?? `https://${c.slug}.com`).replace(/\/$/, ''), now = new Date()
+  const landings = await db.select({ liveUrl: s.contentItems.liveUrl }).from(s.contentItems).where(and(eq(s.contentItems.clientId, c.id), eq(s.contentItems.kind, 'landing'), isNotNull(s.contentItems.liveUrl)))
+  for (const [platform, linked] of [['google', c.googleAdsCustomer], ['meta', c.metaAdAccount]] as const) {
+    if (!linked) continue
+    const ads = Array.from({ length: 3 + Math.floor(rnd() * 5) }, (_, k) => {
+      const spend = Number((60 + rnd() * 900).toFixed(2)), impressions = Math.round(spend * (60 + rnd() * 80)), clicks = Math.round(impressions * (0.008 + rnd() * 0.03)), conversions = Number((clicks * (0.02 + rnd() * 0.08)).toFixed(1))
+      return { id: `${platform}-${k}`, name: `${pick(MK_NAMES.ad)}${platform === 'google' ? ' · search' : ' · feed'}`, line2: platform === 'google' ? 'Responsive search ad' : pick(['Image', 'Video', 'Carousel']), campaign: pick(['Always on', 'Holiday push', 'Lead gen', 'Retargeting']),
+        url: landings.length && rnd() < 0.6 ? pick(landings).liveUrl! : site, spend, impressions, clicks, ctr: impressions ? (clicks / impressions) * 100 : 0, cpc: clicks ? spend / clicks : 0, conversions, value: c.slug === 'pro-north-medical' && platform === 'google' ? Number((spend * 3.4).toFixed(2)) : 0 }
+    })
+    await db.insert(s.adsCurrent).values({ clientId: c.id, platform, data: { ads } })
+  }
+  // last month's report
+  const m = monthOf(-1)
+  if (c.metaAdAccount) await db.insert(s.reportMonthly).values({ clientId: c.id, month: m, source: 'meta', data: { kpis: { spend: Math.round(800 + rnd() * 2000), purchases: 0, impressions: Math.round(80000 + rnd() * 90000), unique_ctr: Number((1 + rnd() * 2).toFixed(2)), cpm: Number((8 + rnd() * 9).toFixed(2)), lpv: Math.round(600 + rnd() * 900) },
+    ads: Array.from({ length: 5 }, () => ({ name: pick(MK_NAMES.ad), clicks: Math.round(100 + rnd() * 800), impressions: Math.round(5000 + rnd() * 40000), cpc: Number((0.4 + rnd() * 1.6).toFixed(2)), ctr: Number((0.8 + rnd() * 2).toFixed(2)), lpv: Math.round(50 + rnd() * 500), purchases: 0 })) } })
+  if (c.googleAdsCustomer) await db.insert(s.reportMonthly).values({ clientId: c.id, month: m, source: 'google', data: { kpis: {},
+    ads: Array.from({ length: 4 }, () => { const cost = Number((100 + rnd() * 800).toFixed(2)), conv = Number((2 + rnd() * 20).toFixed(2)), clicks = Math.round(80 + rnd() * 500); return { name: pick(MK_NAMES.ad), line2: 'Responsive search ad', cpc: Number((cost / clicks).toFixed(2)), clicks, conversions: conv, conv_rate: Number(((conv / clicks) * 100).toFixed(2)), cost, cost_per_conv: Number((cost / conv).toFixed(2)), impressions: clicks * 18, value: 0 } }) } })
+  const mdays = Array.from({ length: new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate() }, (_, i) => `${m.slice(0, 8)}${String(i + 1).padStart(2, '0')}`)
+  await db.insert(s.reportMonthly).values({ clientId: c.id, month: m, source: 'ga4', data: {
+    kpis: { users: Math.round(1500 + rnd() * 3000), sessions: Math.round(2500 + rnd() * 4000), conversions: Math.round(40 + rnd() * 90), active_28d: Math.round(2000 + rnd() * 3000), new_users: Math.round(1200 + rnd() * 2000), active_users: Math.round(1500 + rnd() * 3000) },
+    channels: [['Organic Search', Math.round(900 + rnd() * 900)], ['Paid Social', Math.round(400 + rnd() * 600)], ['Paid Search', Math.round(300 + rnd() * 500)], ['Direct', Math.round(200 + rnd() * 400)], ['Referral', Math.round(50 + rnd() * 150)]],
+    campaigns: Array.from({ length: 4 }, () => ({ name: pick(['Always on', 'Holiday push', 'Lead gen', 'Retargeting', '(organic)']), users: Math.round(100 + rnd() * 900), sessions: Math.round(150 + rnd() * 1200), engagement_s: Math.round(30 + rnd() * 120), key_events: Number((5 + rnd() * 40).toFixed(2)) })),
+    daily: { total_users: mdays.map((d) => [d, Math.round(50 + rnd() * 120)]), key_events: mdays.map((d) => [d, Math.round(rnd() * 6)]) },
+  } })
+  // leads for some clients (names and emails are invented)
+  if (!['legacy-garage-doors', 'cottage-vacations', 'axis-therapy', 'shinetek-detailing'].includes(c.slug)) return
+  await db.update(s.clients).set({ leadsEnabled: true }).where(eq(s.clients.id, c.id))
+  const rows = Array.from({ length: 30 + Math.floor(rnd() * 30) }, () => {
+    const first = pick(FIRST), last = pick(LAST), spam = rnd() < 0.08, days = Math.floor(rnd() * 120)
+    return { clientId: c.id, receivedAt: new Date(now.getTime() - days * 864e5 - rnd() * 864e5), name: spam ? 'xKqLmPvRtNzW' : `${first} ${last}`, email: `${first}.${last}${Math.floor(rnd() * 90)}@example.com`.toLowerCase(), phone: `555-01${String(Math.floor(rnd() * 100)).padStart(2, '0')}`,
+      message: spam ? 'We can get your business ranking higher on Google with our SEO backlinks package.' : pick(['Looking for a quote for next month.', 'Do you have availability this week?', 'Can someone call me back about pricing?', 'Interested in the offer from your ad.']),
+      fields: pick<Record<string, string>>([{ 'Best time': 'Evenings' }, { City: pick(CITIES) }, {}]), source: pick(['website', 'meta', 'meta', 'google', 'call']), campaign: pick(['Lead gen', 'Holiday push', null]),
+      status: spam ? 'new' : days > 20 ? pick(['contacted', 'booked', 'won', 'lost', 'contacted']) : pick(['new', 'new', 'contacted', 'booked']), spamGuess: spam }
+  })
+  await db.insert(s.leads).values(rows)
 }
 
 async function seedTasks(team: User[]) {

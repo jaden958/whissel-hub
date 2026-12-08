@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import { requireAgency } from '@/lib/perm'
-import { queue, type QueueRow } from '@/lib/seoData'
-import { QA1, QA2, QA1_NAME, QA2_NAME, addMonths, thisMonth, monthLabel, itemName, typeOne, mParam } from '@/lib/seo'
+import { queue } from '@/lib/seoData'
+import { QA1, QA2, QA1_NAME, QA2_NAME, addMonths, thisMonth, monthLabel, mParam } from '@/lib/seo'
 import { PageHead } from '@/components/PageHead'
-import { ClientLogo } from '@/components/ClientLogo'
-import { AutoSubmit, RowLink } from '@/components/Buttons'
+import { AutoSubmit } from '@/components/Buttons'
+import { ByMonth } from '@/components/QueueTable'
 
 type SP = { stage?: string; c?: string; m?: string }
 const STATUS = { qa: 'internal_qa', final: 'final_qa' } as const
@@ -53,29 +53,5 @@ export default async function QA({ searchParams }: { searchParams: Promise<SP> }
         : <p className="panel text-center text-muted">Nothing waiting for {stage === 'qa' ? QA1 : stage === 'final' ? QA2 : 'QA'}{m ? ` in ${monthLabel(`${m}-01`)}` : ''}.</p>}
       {stage === 'qa' && failed.length > 0 && <section className="mt-8"><h2 className="mb-3">Sent back to writers ({failed.length})</h2><ByMonth rows={failed} showStage={false} run="" /></section>}
     </>
-  )
-}
-
-function ByMonth({ rows, showStage, run }: { rows: QueueRow[]; showStage: boolean; run: string }) {
-  const months = [...new Set(rows.map((r) => r.period ?? ''))].sort((a, b) => (a || '9999').localeCompare(b || '9999'))
-  return (
-    <div className="grid gap-4">
-      {months.map((p) => { const list = rows.filter((r) => (r.period ?? '') === p)
-        return (
-          <section key={p} className="panel p-0">
-            <div className="flex items-center gap-3 border-b border-line px-5 py-3"><b className="font-display text-[22px] font-normal">{p ? monthLabel(p) : 'No month'}</b><span className="pill">{list.length}</span></div>
-            <div className="overflow-x-auto p-1.5"><table className="table">
-              <thead><tr><th>Deliverable</th><th>Client</th>{showStage && <th>Stage</th>}</tr></thead>
-              <tbody>{list.map((r, n) => { const href = `/seo/items/${r.id}${run ? `?${run}` : ''}`, first = n === 0 || list[n - 1].clientSlug !== r.clientSlug
-                return (
-                  <RowLink key={r.id} href={href} className={first && n ? '[&>td]:border-t-2 [&>td]:border-t-line' : ''}>
-                    <td><div className="flex items-center gap-3"><ClientLogo client={{ name: r.clientName, logoUrl: r.logoUrl, website: r.website }} size={30} /><div className="grid"><Link href={href} className="font-semibold no-underline hover:underline">{itemName(r)}</Link><span className="text-xs text-muted">{typeOne({ contentTypes: r.contentTypes }, r.kind).replace(/^./, (x) => x.toUpperCase())}{r.title && r.title !== r.keyword && r.kind !== 'gbp' ? ` · ${r.title}` : ''}</span></div></div></td>
-                    <td className="whitespace-nowrap text-muted">{r.clientName}</td>
-                    {showStage && <td><span className={`pill ${r.status === 'final_qa' ? 'pill-orange' : 'pill-amber'}`}>{r.status === 'final_qa' ? QA2_NAME : QA1_NAME}</span></td>}
-                  </RowLink>) })}</tbody>
-            </table></div>
-          </section>
-        ) })}
-    </div>
   )
 }

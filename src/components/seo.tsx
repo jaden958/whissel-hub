@@ -1,9 +1,9 @@
 // Small pieces shared by the SEO Hub pages.
 import Link from 'next/link'
-import { STATUS_LABEL, STATUS_PILL, INDEX_LABEL, INDEX_PILL, STEPS, stepOf, monthLabel, addMonths, thisMonth, mParam } from '@/lib/seo'
+import { STATUS_PILL, INDEX_LABEL, INDEX_PILL, STEPS, MKT_STEPS, stepOf, statusLabel, monthLabel, addMonths, thisMonth, mParam } from '@/lib/seo'
 import { shortUrl } from '@/lib/format'
 
-export const StatusPill = ({ status }: { status: string }) => <span className={`pill ${STATUS_PILL[status] ?? ''}`}>{STATUS_LABEL[status] ?? status}</span>
+export const StatusPill = ({ status, kind }: { status: string; kind?: string }) => <span className={`pill ${STATUS_PILL[status] ?? ''}`}>{statusLabel(status, kind)}</span>
 
 export const IndexPill = ({ status }: { status: string | null }) =>
   !status || status === 'unknown' ? <span className="sm">—</span> : <span className={`pill ${INDEX_PILL[status] ?? ''}`}>{INDEX_LABEL[status] ?? status}</span>
@@ -46,8 +46,9 @@ export const monthQuery = (m: string, extra: Record<string, string> = {}) => {
   return p.size ? `?${p}` : ''
 }
 
-export function Stepper({ status, skipClient }: { status: string; skipClient?: boolean }) {
-  const steps = skipClient ? STEPS.filter(([k]) => k !== 'client') : STEPS
+export function Stepper({ status, skipClient, mkt }: { status: string; skipClient?: boolean; mkt?: boolean }) {
+  const all: readonly (readonly [string, string])[] = mkt ? MKT_STEPS : STEPS
+  const steps = skipClient ? all.filter(([k]) => k !== 'client') : all
   const cur = steps.findIndex(([k]) => k === stepOf(status)), back = ['qa_failed', 'changes_requested'].includes(status)
   return (
     <ol className="stepper" aria-label="Progress">

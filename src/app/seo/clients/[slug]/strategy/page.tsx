@@ -6,7 +6,7 @@ import { seoClient } from '@/lib/seoData'
 import { personName, when } from '@/lib/seo'
 import { Markdown } from '@/components/Markdown'
 import { Submit } from '@/components/Buttons'
-import { addSection, saveSection, moveSection, deleteSection, addStrategyComment, resolveStrategyComment } from '../../../actions'
+import { addSection, saveSection, moveSection, deleteSection, addStrategyComment, resolveStrategyComment } from '@/actions/work'
 
 export default async function Strategy({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ edit?: string }> }) {
   const { slug } = await params, { edit } = await searchParams

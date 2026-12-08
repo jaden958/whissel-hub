@@ -15,6 +15,13 @@
       "when": 1796760273123,
       "tag": "0001_seo_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796765415559,
+      "tag": "0002_marketing_hub",
+      "breakpoints": true
     }
   ]
 }

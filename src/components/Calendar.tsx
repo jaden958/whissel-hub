@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { LIVE, dayOf, itemName, torontoDay, STATUS_LABEL } from '@/lib/seo'
+import { LIVE, dayOf, itemName, itemHref, torontoDay, statusLabel } from '@/lib/seo'
 
 type CalItem = { id: string; kind: string; status: string; slot: number | null; period: string | null; keyword: string | null; title: string | null; publishDate: string | null; publishedAt: Date | null }
 
@@ -9,7 +9,7 @@ export const chipState = (s: string) => (LIVE.includes(s) ? 'live' : ['changes_r
 export function Chip({ i, short, prefix }: { i: CalItem; short: string; prefix?: string }) {
   const st = chipState(i.status), name = itemName(i)
   return (
-    <Link href={`/seo/items/${i.id}`} className={`chip ${st}`} title={`${prefix ? prefix + ' · ' : ''}${name} · ${STATUS_LABEL[i.status]}`}>
+    <Link href={itemHref(i)} className={`chip ${st}`} title={`${prefix ? prefix + ' · ' : ''}${name} · ${statusLabel(i.status, i.kind)}`}>
       <span className="k"><span>{short}</span>{st === 'live' && <span aria-label="Live">✓ Live</span>}</span><span className="t">{prefix ? `${prefix}: ` : ''}{name}</span>
     </Link>
   )

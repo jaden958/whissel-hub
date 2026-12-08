@@ -8,7 +8,7 @@ import { ClientLogo } from '@/components/ClientLogo'
 import { StagePill, TierPill } from '@/components/Pills'
 import { Tabs } from '@/components/Tabs'
 
-const OLD_HUB = process.env.CURRENT_HUB_URL // the current (non-Next.js) hub, until the SEO and Marketing hubs are rebuilt
+const OLD_HUB = process.env.CURRENT_HUB_URL // the current (non-Next.js) hub, for the client portal until it's rebuilt
 
 export default async function ClientLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -33,7 +33,7 @@ export default async function ClientLayout({ children, params }: { children: Rea
         </div>
         <div className="flex flex-wrap gap-2">
           {seo && <Link className="btn btn-sm" href={`/seo/clients/${slug}`}>SEO Hub</Link>}
-          {mkt && <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/go/marketing/${slug}` : '/marketing'}>Marketing Hub</Link>}
+          {mkt && <Link className="btn btn-sm" href={`/marketing/clients/${slug}`}>Marketing Hub</Link>}
           <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/portal/${slug}` : '/portal'}>View as client</Link>
         </div>
       </div>

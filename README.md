@@ -1,7 +1,7 @@
 # Whissel Hub (Next.js)
 
-The Whissel Strategies hub, rebuilt in Next.js. Done so far: the **foundation**, the **Agency Hub** and the **SEO Hub**.
-The Marketing Hub and client portal still run on the current hub until they're rebuilt; their pages here link to it.
+The Whissel Strategies hub, rebuilt in Next.js. Done so far: the **foundation**, the **Agency Hub**, the **SEO Hub** and the **Marketing Hub**.
+The client portal still runs on the current hub until it's rebuilt; "View as client" links to it.
 
 **Stack:** Next.js 15 (App Router) · TypeScript · NextAuth v5 (email sign-in links) · Drizzle ORM · PostgreSQL · Tailwind CSS 4 · pnpm · Resend
 
@@ -17,8 +17,12 @@ The Marketing Hub and client portal still run on the current hub until they're r
 | SEO Hub: Clients, Quality Assurance, Publishing, Tasks | `src/app/seo` |
 | SEO client pages: Overview, Analytics, Deliverables (calendar and a list per type), Plan, Strategy | `src/app/seo/clients/[slug]` |
 | A deliverable: the article, edit form, QA checklist, comments, tasks, history, undo | `src/app/seo/items/[id]` |
-| QA rules: writer → Mark → Jaden → client → published (the only place status changes) | `src/lib/workflow.ts` |
-| Changes (server actions, every one checks the role first) | `src/app/agency/**/actions.ts`, `src/app/seo/actions.ts` |
+| Marketing Hub: Clients (ad spend), Quality Assurance (Diego), Publishing, Leads, Tasks | `src/app/marketing` |
+| Marketing client pages: Overview, Ads running, Landing pages, Leads (+ import, CSV), Report, Creative, Plan | `src/app/marketing/clients/[slug]` |
+| Pages both hubs share (a deliverable, lists, calendar, plan, publishing, tasks) | `src/views` |
+| Website forms and Zapier send leads to `POST /api/leads?c=<client>&k=<key>` | `src/app/api/leads/route.ts` |
+| QA rules: writer → Mark → Jaden → client (SEO), writer → Diego → client (Marketing) | `src/lib/workflow.ts` |
+| Changes (server actions, every one checks the role first) | `src/app/agency/**/actions.ts`, `src/actions` |
 | Shared look: header, hub switcher, tables, stat boxes, pills, tabs | `src/components`, `src/app/globals.css` |
 
 Every page and action checks permissions on the server (`requireAgency`, `requireAdmin`, `requireClientAccess`).
@@ -53,7 +57,7 @@ Edit `src/db/schema.ts`, then `pnpm db:generate` (writes a migration in `drizzle
 ## Still to come
 
 - SEO Hub extras: the image library and images on deliverables (needs file storage: Cloudinary or S3), AI notes, and the bot API for the writer and Grok (WordPress)
-- Marketing Hub: ads, landing pages, reports, leads, QA (Diego), publishing
+- Marketing Hub extras: Meta and Google lead-form webhooks (the website-form address is done)
 - Client portal, including the client onboarding page
 - Nightly jobs: Search Console, GA4, AIclicks, Google Ads, Meta, TikTok, Drive photos; lead intake webhooks
 - Moving the data over from the current hub (Supabase)

@@ -8,7 +8,7 @@ import { seoTypes, KIND_PATH } from '@/lib/seo'
 import { SEO_KINDS, shortUrl } from '@/lib/format'
 import { ClientLogo } from '@/components/ClientLogo'
 import { PathTabs } from '@/components/PathTabs'
-import { DeliverablesOnly } from './DeliverablesOnly'
+import { SubNavOnly } from '@/components/SubNavOnly'
 
 const OLD_HUB = process.env.CURRENT_HUB_URL
 
@@ -52,5 +52,5 @@ export default async function SeoClientLayout({ children, params }: { children: 
 
 // the content-type menu, only on the Deliverables pages
 function SubNav({ base, items }: { base: string; items: { href: string; label: React.ReactNode }[] }) {
-  return <DeliverablesOnly base={base}><PathTabs label="Deliverables" className="chips mb-5" items={items} /></DeliverablesOnly>
+  return <SubNavOnly base={base} segment="deliverables"><PathTabs label="Deliverables" className="chips mb-5" items={items} /></SubNavOnly>
 }

@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 
-type Item = Partial<Record<'keyword' | 'title' | 'category' | 'body' | 'cta' | 'content' | 'metaTitle' | 'metaDescription' | 'urlSlug' | 'linkedUrl' | 'liveUrl' | 'refreshStatus' | 'indexStatus' | 'period', string | null>> & { slot?: number | null }
+type Item = Partial<Record<'keyword' | 'title' | 'category' | 'body' | 'cta' | 'content' | 'metaTitle' | 'metaDescription' | 'urlSlug' | 'linkedUrl' | 'docUrl' | 'liveUrl' | 'refreshStatus' | 'indexStatus' | 'period', string | null>> & { slot?: number | null }
 
 // a text box with a live character count against the ideal length (green inside it, amber outside)
 function Counted({ name, label, ideal, rows, value }: { name: string; label: string; ideal: [number, number]; rows?: number; value: string }) {
@@ -31,9 +31,43 @@ export function ItemFields({ kind, i = {}, keywordLabel }: { kind: string; i?: I
       <label>Live post link(s) <span className="sm">one per line if it was posted to several locations</span><textarea name="liveUrl" rows={3} defaultValue={v('liveUrl')} /></label>
     </>
   )
+  const name = (label: string, ph: string) => <div className="grid gap-4 sm:grid-cols-2"><label>{label}<input name="keyword" defaultValue={v('keyword')} placeholder={ph} /></label><label>Month<input type="month" name="period" defaultValue={month} /></label></div>
+  const file = (label: string) => <label><span>{label} <span className="sm font-normal">Google Drive, Canva, Frame.io…</span></span><input name="docUrl" inputMode="url" placeholder="https://" defaultValue={v('docUrl')} /></label>
+  const live = (label = 'Live link') => <label>{label}<input name="liveUrl" inputMode="url" placeholder="https://" defaultValue={v('liveUrl')} /></label>
+  if (kind === 'ad') return (
+    <>
+      {name('Ad name / campaign', 'e.g. Winter physio promo')}
+      <div className="grid gap-4 sm:grid-cols-2"><label>Platform<Sel name="category" opts={[['', '—'], 'Meta (Facebook & Instagram)', 'Google Search', 'Google Display', 'YouTube', 'LinkedIn', 'TikTok']} value={v('category')} /></label>
+        <label>Button<Sel name="cta" opts={['Learn more', 'Book now', 'Shop now', 'Sign up', 'Contact us', 'Get quote', 'Call now', 'Download']} value={v('cta') || 'Learn more'} /></label></div>
+      <Counted name="title" label="Headline" ideal={[10, 40]} value={v('title')} />
+      <Counted name="body" label="Ad text" ideal={[40, 125]} rows={4} value={v('body')} />
+      <Counted name="metaDescription" label="Description" ideal={[20, 90]} rows={2} value={v('metaDescription')} />
+      <label>Landing page<input name="linkedUrl" inputMode="url" placeholder="https://" defaultValue={v('linkedUrl')} /></label>
+      {file('Creative files')}{live('Live ad link')}
+    </>
+  )
+  if (kind === 'video') return (
+    <>
+      {name('Video name', 'e.g. Meet the team reel')}
+      <div className="grid gap-4 sm:grid-cols-2"><label>Platform<Sel name="category" opts={[['', '—'], 'Instagram Reels', 'TikTok', 'YouTube', 'YouTube Shorts', 'Facebook', 'LinkedIn', 'Website']} value={v('category')} /></label><label>Title / caption headline<input name="title" defaultValue={v('title')} /></label></div>
+      <label>Brief<textarea name="body" rows={3} defaultValue={v('body')} /></label>
+      <label><span>Script <span className="sm font-normal">scene by scene, with on-screen text</span></span><textarea name="content" rows={12} defaultValue={v('content')} /></label>
+      <Counted name="metaDescription" label="Caption" ideal={[50, 300]} rows={3} value={v('metaDescription')} />
+      {file('Video file')}{live()}
+    </>
+  )
+  if (kind === 'graphic') return (
+    <>
+      {name('Graphic name', 'e.g. Holiday hours post')}
+      <div className="grid gap-4 sm:grid-cols-2"><label>Used for<Sel name="category" opts={[['', '—'], 'Social post', 'Story', 'Ad creative', 'Website banner', 'Email header', 'Print']} value={v('category')} /></label><label>Size<input name="cta" defaultValue={v('cta')} placeholder="1080 × 1350" /></label></div>
+      <label>Text on the graphic<input name="title" defaultValue={v('title')} /></label>
+      <label>Brief<textarea name="body" rows={3} defaultValue={v('body')} /></label>
+      {file('Design file')}{live()}
+    </>
+  )
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2"><label>{keywordLabel ?? (kind === 'location' ? 'Area / neighbourhood' : 'Target keyword')}<input name="keyword" defaultValue={v('keyword')} /></label><label>Month<input type="month" name="period" defaultValue={month} /></label></div>
+      <div className="grid gap-4 sm:grid-cols-2"><label>{keywordLabel ?? (kind === 'location' ? 'Area / neighbourhood' : kind === 'landing' ? 'Campaign / offer' : 'Target keyword')}<input name="keyword" defaultValue={v('keyword')} /></label><label>Month<input type="month" name="period" defaultValue={month} /></label></div>
       <label>Page title<input name="title" defaultValue={v('title')} /></label>
       {kind === 'blog' && <label>Category<input name="category" defaultValue={v('category')} /></label>}
       <label>Brief or notes for the writer<textarea name="body" rows={3} defaultValue={v('body')} /></label>
@@ -42,6 +76,7 @@ export function ItemFields({ kind, i = {}, keywordLabel }: { kind: string; i?: I
       <Counted name="metaDescription" label="Meta description" ideal={[120, 160]} rows={2} value={v('metaDescription')} />
       <label>URL slug<input name="urlSlug" defaultValue={v('urlSlug')} placeholder="family-go-karting-budget" /></label>
       <label>Live URL<input name="liveUrl" inputMode="url" placeholder="https://" defaultValue={v('liveUrl')} /></label>
+      {kind === 'landing' && file('Design or copy doc')}
       <div className="grid gap-4 sm:grid-cols-2">
         <label>Indexing<Sel name="indexStatus" opts={[['unknown', 'Not checked'], ['pending', 'Pending'], ['indexed', 'Indexed'], ['not_indexed', 'Not indexed'], ['quota_exceeded', 'Quota exceeded']]} value={v('indexStatus') || 'unknown'} /></label>
         {kind === 'blog' && <label>Page refresh<Sel name="refreshStatus" opts={[['', '—'], 'Implemented', 'Optimized']} value={v('refreshStatus')} /></label>}
