@@ -1,0 +1,29 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { eq } from 'drizzle-orm'
+import { db } from '@/db'
+import { tasks, clients, contentItems } from '@/db/schema'
+import { team } from '@/lib/seoData'
+import { itemName, personName, when } from '@/lib/seo'
+import { TaskForm } from '@/components/TaskForm'
+import { Submit } from '@/components/Buttons'
+import { updateTask, deleteTask } from '../../actions'
+
+export default async function Task({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
+  const [t] = await db.select().from(tasks).where(eq(tasks.id, id))
+  if (!t) notFound()
+  const [people, cl, [item]] = await Promise.all([team(), db.select({ id: clients.id, name: clients.name }).from(clients).where(eq(clients.active, true)).orderBy(clients.name),
+    t.itemId ? db.select().from(contentItems).where(eq(contentItems.id, t.itemId)) : Promise.resolve([])])
+  const by = people.find((p) => p.id === t.createdBy)
+  return (
+    <div className="max-w-3xl">
+      <div className="crumbs"><Link href="/seo/tasks" className="no-underline">Tasks</Link></div>
+      <h1>{t.title}</h1>
+      <p className="sm mt-2 mb-5">Added {when(t.createdAt)}{by ? ` by ${personName(by)}` : ''}{t.doneAt ? ` · Done ${when(t.doneAt)}` : ''}</p>
+      <div className="panel"><TaskForm mode="edit" action={updateTask.bind(null, id)} t={t} people={people} clients={cl} item={item ? { id: item.id, name: itemName(item) } : null} back="/seo/tasks" /></div>
+      <details className="mt-5"><summary className="sm cursor-pointer">Delete this task</summary><form action={deleteTask.bind(null, id)} className="mt-2"><Submit className="btn btn-sm btn-danger" confirm="Delete this task? This can’t be undone.">Delete task</Submit></form></details>
+    </div>
+  )
+}

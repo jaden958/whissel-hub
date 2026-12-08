@@ -1,21 +1,63 @@
 import Link from 'next/link'
-import { Header } from '@/components/Header'
-import { requireAgency } from '@/lib/perm'
+import { and, eq, inArray } from 'drizzle-orm'
+import { db } from '@/db'
+import { contentItems } from '@/db/schema'
+import { seoClients } from '@/lib/seoData'
+import { performance } from '@/lib/data'
+import { compact, pct, shortUrl, SEO_KINDS } from '@/lib/format'
+import { DRAFT, INQA, LIVE, seoTypes, thisMonth, toPeriod, mParam } from '@/lib/seo'
+import { PageHead } from '@/components/PageHead'
+import { ClientLogo } from '@/components/ClientLogo'
+import { Change } from '@/components/Stat'
+import { DeliveryBar, BarLegend, MonthStep, monthQuery } from '@/components/seo'
 
-// placeholder until this hub is rebuilt in Next.js; the current hub keeps running meanwhile
-export default async function Hub() {
-  await requireAgency()
-  const old = process.env.CURRENT_HUB_URL
+export default async function SeoClients({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+  const m = toPeriod((await searchParams).m) ?? thisMonth()
+  const [{ clients, hidden }, perf, items] = await Promise.all([
+    seoClients(), performance(28),
+    db.select({ clientId: contentItems.clientId, kind: contentItems.kind, status: contentItems.status }).from(contentItems).where(and(eq(contentItems.period, m), inArray(contentItems.kind, SEO_KINDS))),
+  ])
   return (
     <>
-      <Header hub="seo" nav={[{ href: '/seo', label: 'Clients' }]} />
-      <main className="wrap py-16">
-        <div className="panel mx-auto max-w-xl text-center">
-          <h1>SEO Hub</h1>
-          <p className="muted">This hub is being rebuilt. Until it’s done, keep using the current hub.</p>
-          <div className="mt-4 flex justify-center gap-2">{old && <a className="btn btn-primary" href={`${old}/#/seo`}>Open the current SEO Hub</a>}<Link className="btn" href="/agency">Agency Hub</Link></div>
+      <PageHead title="Clients" note={hidden ? <Link href="/agency/onboarding" className="-mt-3 mb-4 inline-block text-[13px] text-muted no-underline hover:text-orange-soft">{hidden} client{hidden === 1 ? ' is' : 's are'} onboarding and hidden here · see Onboarding →</Link> : null}>
+        <MonthStep month={m} href={(x) => `/seo${monthQuery(x)}`} />
+      </PageHead>
+      {clients.length ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {clients.map((c) => {
+            const mine = items.filter((i) => i.clientId === c.id)
+            const types = seoTypes(c).map((t) => { const rs = mine.filter((i) => i.kind === t.kind), n = (l: string[]) => rs.filter((i) => l.includes(i.status)).length
+              return { ...t, live: n(LIVE), qa: n(INQA), draft: n(DRAFT) } })
+            const sum = (f: 'live' | 'qa' | 'draft' | 'target') => types.reduce((a, t) => a + t[f], 0)
+            const target = sum('target'), live = sum('live'), qa = sum('qa'), draft = sum('draft')
+            const st = (s: string) => mine.filter((i) => i.status === s).length, mark = st('internal_qa'), jaden = st('final_qa')
+            const P = perf.seo.get(c.id), href = `/seo/clients/${c.slug}`
+            const qaHref = (stage: string) => `/seo/qa?stage=${stage}&c=${c.slug}&m=${mParam(m)}`
+            const pills: [string, number, string, string?][] = [['Not started', Math.max(0, target - live - qa - draft), 'bg-panel-2'], ['Draft', draft, 's-draft'], ['Mark', mark, 's-qa', qaHref('qa')], ['Jaden', jaden, 's-qa', qaHref('final')], ['Client', st('client_review'), 's-qa'], ['Live', live, 's-live']]
+            return (
+              <article key={c.id} className="panel relative grid content-start gap-4 hover:ring-1 hover:ring-orange">
+                <header className="flex items-center gap-3">
+                  <ClientLogo client={c} size={40} />
+                  <div className="grid min-w-0 flex-1"><Link href={href} className="truncate font-bold no-underline after:absolute after:inset-0">{c.name}</Link>{c.website && <span className="truncate text-xs text-muted">{shortUrl(c.website)}</span>}</div>
+                  {P?.clicks != null && <div className="text-right"><b className="font-display text-[28px] leading-none font-normal">{compact(P.clicks)}</b><div className="text-[11px] text-muted">clicks · 28d<Change value={pct(P.clicks, P.clicksPrev)} /></div></div>}
+                </header>
+                <div>
+                  <div className="mb-1.5 flex justify-between text-sm"><span className="text-[11px] font-bold uppercase tracking-[.08em] text-muted">Delivered</span><span><b>{live}</b><span className="text-muted"> / {target} live</span></span></div>
+                  <DeliveryBar live={live} qa={qa} draft={draft} target={target} />
+                </div>
+                <ul className="grid gap-2">
+                  {types.map((t) => <li key={t.kind} className="grid grid-cols-[120px_1fr_44px] items-center gap-3 text-[13px]"><span className="truncate text-muted">{t.label}</span><DeliveryBar thin live={t.live} qa={t.qa} draft={t.draft} target={t.target} /><span className="text-right tabular-nums"><b>{t.live}</b><span className="text-muted">/{t.target || '–'}</span></span></li>)}
+                </ul>
+                <footer className="grid grid-cols-6 gap-1 border-t border-line pt-3">
+                  {pills.map(([l, n, cls, link]) => { const inner = <><span className="flex items-center gap-1"><i className={`inline-block size-2 rounded-sm ${cls}`} /><b>{n}</b></span><span className="truncate text-[10.5px] text-muted">{l}</span></>
+                    return link && n ? <Link key={l} href={link} className="relative z-10 grid rounded-md px-1 py-0.5 no-underline hover:bg-panel-2">{inner}</Link> : <div key={l} className="grid px-1 py-0.5">{inner}</div> })}
+                </footer>
+              </article>
+            )
+          })}
         </div>
-      </main>
+      ) : <p className="panel text-center text-muted">No SEO clients yet. Give a client SEO deliverables in the Agency Hub (Settings).</p>}
+      <BarLegend />
     </>
   )
 }

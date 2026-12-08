@@ -32,7 +32,7 @@ export default async function ClientLayout({ children, params }: { children: Rea
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {seo && <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/go/seo/${slug}` : '/seo'}>SEO Hub</Link>}
+          {seo && <Link className="btn btn-sm" href={`/seo/clients/${slug}`}>SEO Hub</Link>}
           {mkt && <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/go/marketing/${slug}` : '/marketing'}>Marketing Hub</Link>}
           <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/portal/${slug}` : '/portal'}>View as client</Link>
         </div>

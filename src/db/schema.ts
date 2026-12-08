@@ -49,7 +49,7 @@ export const verificationTokens = pgTable('verification_tokens', {
 }, (t) => [primaryKey({ columns: [t.identifier, t.token] })])
 
 // ───────────────────────────────────────────── clients
-export type ContentType = { kind: string; target?: number }
+export type ContentType = { kind: string; target?: number; label?: string }
 
 export const clients = pgTable('clients', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -136,20 +136,143 @@ export const onboardingSteps = pgTable('onboarding_steps', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('onboarding_steps_client').on(t.clientId, t.sort)])
 
-// ───────────────────────────────────────────── deliverables (SEO and Marketing). Only what the Agency Hub needs so far;
-// the hub rebuilds add the rest (content, images, QA reviews, comments...)
+// ───────────────────────────────────────────── deliverables (SEO and Marketing)
+// status only changes through src/lib/workflow.ts, which enforces the QA order (writer → Mark → Jaden → client)
 export const contentItems = pgTable('content_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
   kind: text('kind').notNull(),
   status: text('status').notNull().default('planned'),
-  period: date('period'),
-  title: text('title'),
+  period: date('period'), // first of the month it's planned for; null = backlog
+  slot: integer('slot'), // GBP post #1-4
   keyword: text('keyword'),
+  title: text('title'),
+  category: text('category'),
+  body: text('body'), // GBP post copy, or the brief for the writer
+  cta: text('cta'),
+  content: text('content'), // the full article, in Markdown
+  metaTitle: text('meta_title'),
+  metaDescription: text('meta_description'),
+  urlSlug: text('url_slug'),
+  linkedUrl: text('linked_url'), // the page a GBP post points to
+  docUrl: text('doc_url'),
+  liveUrl: text('live_url'),
+  refreshStatus: text('refresh_status'),
+  indexStatus: text('index_status').notNull().default('unknown'),
   publishDate: date('publish_date'),
   publishedAt: timestamp('published_at', { withTimezone: true }),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index('content_items_client').on(t.clientId, t.status)])
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('content_items_client').on(t.clientId, t.status), index('content_items_status').on(t.status), index('content_items_period').on(t.clientId, t.period)])
+
+// what each QA reviewer ticks, per content type
+export const qaChecklists = pgTable('qa_checklists', {
+  kind: text('kind').primaryKey(),
+  items: text('items').array().notNull(),
+})
+
+// every internal QA pass or fail, kept forever
+export const qaReviews = pgTable('qa_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  reviewerId: text('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
+  stage: text('stage').notNull(), // 'qa' (Mark), 'final' (Jaden), 'marketing' (Diego)
+  passed: boolean('passed').notNull(),
+  checklist: jsonb('checklist').$type<Record<string, boolean>>().notNull().default(sql`'{}'::jsonb`),
+  comment: text('comment'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('qa_reviews_item').on(t.itemId)])
+
+// every client decision (or one the team recorded for them), kept forever
+export const approvals = pgTable('approvals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+  decision: text('decision').notNull(), // 'approved' | 'changes_requested'
+  comment: text('comment'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('approvals_item').on(t.itemId)])
+
+export const comments = pgTable('comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+  author: text('author'),
+  body: text('body').notNull(),
+  internal: boolean('internal').notNull().default(false), // true = team only
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('comments_item').on(t.itemId)])
+
+// status history; the newest row of your own (within 10 minutes) can be undone
+export const statusLog = pgTable('status_log', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  itemId: uuid('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status').notNull(),
+  fromPublishedAt: timestamp('from_published_at', { withTimezone: true }),
+  fromPublishDate: date('from_publish_date'),
+  fromLiveUrl: text('from_live_url'),
+  byUser: text('by_user').references(() => users.id, { onDelete: 'set null' }),
+  via: text('via'),
+  undone: boolean('undone').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('status_log_item').on(t.itemId, t.id)])
+
+// ───────────────────────────────────────────── team task board
+export const taskStatus = pgEnum('task_status', ['todo', 'doing', 'done'])
+
+export const tasks = pgTable('tasks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  notes: text('notes'),
+  status: taskStatus('status').notNull().default('todo'),
+  clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+  itemId: uuid('item_id').references(() => contentItems.id, { onDelete: 'set null' }),
+  assigneeId: text('assignee_id').references(() => users.id, { onDelete: 'set null' }),
+  due: date('due'),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  doneAt: timestamp('done_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('tasks_status').on(t.status), index('tasks_client').on(t.clientId)])
+
+// ───────────────────────────────────────────── each client's SEO strategy: sections, saved versions and comments
+export const strategySections = pgTable('strategy_sections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''), // Markdown
+  clientVisible: boolean('client_visible').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [index('strategy_sections_client').on(t.clientId, t.position)])
+
+export const strategyRevisions = pgTable('strategy_revisions', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  sectionId: uuid('section_id').notNull().references(() => strategySections.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+  savedBy: text('saved_by').references(() => users.id, { onDelete: 'set null' }),
+})
+
+export const strategyComments = pgTable('strategy_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sectionId: uuid('section_id').notNull().references(() => strategySections.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
+  authorName: text('author_name'),
+  fromTeam: boolean('from_team').notNull().default(false),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  resolvedBy: text('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [index('strategy_comments_section').on(t.sectionId)])
 
 // ───────────────────────────────────────────── numbers pulled by the nightly syncs
 export const analyticsDaily = pgTable('analytics_daily', {
@@ -162,6 +285,18 @@ export const analyticsDaily = pgTable('analytics_daily', {
   organicKeyEvents: numeric('organic_key_events', { mode: 'number' }),
   aiVisibility: numeric('ai_visibility', { mode: 'number' }), // AIclicks, percent
 }, (t) => [primaryKey({ columns: [t.clientId, t.day] })])
+
+// Search Console numbers per page (latest pull), matched to deliverables by their live URL
+export const pageMetrics = pgTable('page_metrics', {
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  pageKey: text('page_key').notNull(), // the URL without https://, www. or a trailing slash, lower case
+  page: text('page').notNull(),
+  clicks: integer('clicks').notNull().default(0),
+  impressions: integer('impressions').notNull().default(0),
+  position: numeric('position', { mode: 'number' }),
+  periodStart: date('period_start'),
+  periodEnd: date('period_end'),
+}, (t) => [primaryKey({ columns: [t.clientId, t.pageKey] })])
 
 export const adPlatform = pgEnum('ad_platform', ['google', 'meta', 'tiktok'])
 

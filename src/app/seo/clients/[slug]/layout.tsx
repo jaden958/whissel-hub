@@ -1,0 +1,56 @@
+import Link from 'next/link'
+import { and, count, eq, inArray, isNull } from 'drizzle-orm'
+import { db } from '@/db'
+import { contentItems, strategyComments } from '@/db/schema'
+import { getMe, isAdmin } from '@/lib/perm'
+import { seoClient } from '@/lib/seoData'
+import { seoTypes, KIND_PATH } from '@/lib/seo'
+import { SEO_KINDS, shortUrl } from '@/lib/format'
+import { ClientLogo } from '@/components/ClientLogo'
+import { PathTabs } from '@/components/PathTabs'
+import { DeliverablesOnly } from './DeliverablesOnly'
+
+const OLD_HUB = process.env.CURRENT_HUB_URL
+
+export default async function SeoClientLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const [me, client] = await Promise.all([getMe(), seoClient(slug)])
+  const base = `/seo/clients/${slug}`, types = seoTypes(client)
+  const [counts, [open]] = await Promise.all([
+    db.select({ kind: contentItems.kind, n: count() }).from(contentItems).where(and(eq(contentItems.clientId, client.id), inArray(contentItems.kind, SEO_KINDS))).groupBy(contentItems.kind),
+    db.select({ n: count() }).from(strategyComments).where(and(eq(strategyComments.clientId, client.id), eq(strategyComments.fromTeam, false), isNull(strategyComments.resolvedAt))),
+  ])
+  const typePaths = types.map((t) => `${base}/${KIND_PATH[t.kind]}`)
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <ClientLogo client={client} size={64} />
+          <div>
+            <h1 className="m-0">{client.name}</h1>
+            {client.website && <a href={client.website} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-sm text-orange-soft">{shortUrl(client.website)} ↗</a>}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {isAdmin(me) && <Link className="btn btn-sm" href={`/agency/clients/${slug}/settings`}>Settings</Link>}
+          <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/portal/${slug}` : '/portal'}>View as client</Link>
+          <Link className="btn btn-sm btn-primary" href={`${base}/plan`}>Plan deliverables</Link>
+        </div>
+      </div>
+      <PathTabs label={client.name} items={[
+        { href: base, label: 'Overview' },
+        { href: `${base}/analytics`, label: 'Analytics' },
+        { href: `${base}/deliverables`, label: 'Deliverables', also: typePaths },
+        { href: `${base}/strategy`, label: <>Strategy{open?.n ? <span className="pill pill-orange ml-1.5 px-1.5 py-0" title="Open client comments">{open.n}</span> : null}</> },
+      ]} />
+      {!types.length && <p className="panel mb-4 text-muted">{client.name} has no SEO deliverables set. {isAdmin(me) && <Link href={`/agency/clients/${slug}/settings`} className="text-orange-soft">Choose them in Settings</Link>}</p>}
+      <SubNav base={base} items={[{ href: `${base}/deliverables`, label: 'Calendar' }, ...types.map((t) => ({ href: `${base}/${KIND_PATH[t.kind]}`, label: <>{t.label} <b className="ml-1 opacity-70">{counts.find((c) => c.kind === t.kind)?.n ?? 0}</b></> }))]} />
+      {children}
+    </>
+  )
+}
+
+// the content-type menu, only on the Deliverables pages
+function SubNav({ base, items }: { base: string; items: { href: string; label: React.ReactNode }[] }) {
+  return <DeliverablesOnly base={base}><PathTabs label="Deliverables" className="chips mb-5" items={items} /></DeliverablesOnly>
+}

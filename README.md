@@ -1,7 +1,7 @@
 # Whissel Hub (Next.js)
 
-The Whissel Strategies hub, rebuilt in Next.js. This first part covers the **foundation** and the **Agency Hub**.
-The SEO Hub, Marketing Hub and client portal still run on the current hub until they're rebuilt; their pages here link to it.
+The Whissel Strategies hub, rebuilt in Next.js. Done so far: the **foundation**, the **Agency Hub** and the **SEO Hub**.
+The Marketing Hub and client portal still run on the current hub until they're rebuilt; their pages here link to it.
 
 **Stack:** Next.js 15 (App Router) · TypeScript · NextAuth v5 (email sign-in links) · Drizzle ORM · PostgreSQL · Tailwind CSS 4 · pnpm · Resend
 
@@ -14,7 +14,11 @@ The SEO Hub, Marketing Hub and client portal still run on the current hub until 
 | Database tables | `src/db/schema.ts` (migrations in `drizzle/`) |
 | Agency Hub: All clients, Analytics, Pipeline, Onboarding | `src/app/agency` |
 | Client account: Overview, Onboarding, Settings, Connections, Portal access | `src/app/agency/clients/[slug]` |
-| Changes (server actions, every one checks the role first) | `src/app/agency/**/actions.ts` |
+| SEO Hub: Clients, Quality Assurance, Publishing, Tasks | `src/app/seo` |
+| SEO client pages: Overview, Analytics, Deliverables (calendar and a list per type), Plan, Strategy | `src/app/seo/clients/[slug]` |
+| A deliverable: the article, edit form, QA checklist, comments, tasks, history, undo | `src/app/seo/items/[id]` |
+| QA rules: writer → Mark → Jaden → client → published (the only place status changes) | `src/lib/workflow.ts` |
+| Changes (server actions, every one checks the role first) | `src/app/agency/**/actions.ts`, `src/app/seo/actions.ts` |
 | Shared look: header, hub switcher, tables, stat boxes, pills, tabs | `src/components`, `src/app/globals.css` |
 
 Every page and action checks permissions on the server (`requireAgency`, `requireAdmin`, `requireClientAccess`).
@@ -48,7 +52,7 @@ Edit `src/db/schema.ts`, then `pnpm db:generate` (writes a migration in `drizzle
 
 ## Still to come
 
-- SEO Hub: deliverables, QA (Mark → Jaden → client), publishing, strategy, images, analytics
+- SEO Hub extras: the image library and images on deliverables (needs file storage: Cloudinary or S3), AI notes, and the bot API for the writer and Grok (WordPress)
 - Marketing Hub: ads, landing pages, reports, leads, QA (Diego), publishing
 - Client portal, including the client onboarding page
 - Nightly jobs: Search Console, GA4, AIclicks, Google Ads, Meta, TikTok, Drive photos; lead intake webhooks

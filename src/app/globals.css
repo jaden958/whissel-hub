@@ -91,4 +91,75 @@
   .dot { @apply inline-block size-2 rounded-full; }
   .up { @apply text-green; }
   .down { @apply text-red; }
+
+  /* ── SEO Hub ── */
+  /* delivery bars: live, in QA, draft */
+  .dbar { @apply flex overflow-hidden rounded-full bg-panel-2; }
+  .dbar > i { @apply block h-full; }
+  .s-live { background: var(--color-orange); }
+  .s-qa { background: #f7a86f; }
+  .s-draft { background: #6b6b6b; }
+
+  /* ← month → */
+  .mstep { @apply flex items-center gap-1 rounded-lg border border-line bg-[#1a1a1a] p-1; }
+  .mstep a { @apply grid h-8 min-w-9 place-items-center rounded-md px-2 text-sm font-semibold text-muted no-underline hover:bg-panel-2 hover:text-ink; }
+  .mstep .today { @apply px-3 text-orange-soft; }
+  .mstep .mlabel { @apply min-w-24 px-2 text-center text-sm font-bold; }
+
+  /* progress line on an item */
+  .stepper { @apply my-4 flex overflow-x-auto; }
+  .stepper li { @apply relative flex flex-1 flex-col items-center gap-1.5 whitespace-nowrap px-1 text-center text-xs font-semibold text-muted; }
+  .stepper li::before { content: ""; @apply absolute top-[6px] right-1/2 left-[-50%] h-0.5 bg-line; }
+  .stepper li:first-child::before { display: none; }
+  .stepper .sdot { @apply relative z-10 size-3.5 rounded-full border-2 border-line bg-bg; }
+  .stepper li.done .sdot { @apply border-orange bg-orange; }
+  .stepper li.done::before, .stepper li.cur::before { @apply bg-orange; }
+  .stepper li.cur { @apply text-ink; }
+  .stepper li.cur .sdot { @apply border-orange bg-bg ring-4 ring-orange/30; }
+  .stepper li.cur.back .sdot { @apply border-red ring-red/30; }
+
+  /* an article written in Markdown */
+  .article { @apply text-[16px] leading-[1.75] text-[#e8e6e3]; }
+  .article h2, .article h3, .article h4, .article h5 { font-family: var(--font-sans); @apply mt-7 mb-2 font-bold leading-tight text-ink; }
+  .article h2 { @apply text-2xl; } .article h3 { @apply text-xl; } .article h4 { @apply text-lg; }
+  .article p { @apply my-3; }
+  .article ul { @apply my-3 list-disc pl-6; } .article ol { @apply my-3 list-decimal pl-6; }
+  .article li { @apply my-1; }
+  .article a { @apply text-orange-soft; }
+  .article blockquote { @apply my-4 border-l-4 border-orange pl-4 text-muted; }
+  .article code { @apply rounded bg-panel-2 px-1.5 py-0.5 text-[14px]; }
+  .article hr { @apply my-6 border-line; }
+  .article table { @apply my-4 w-full border-collapse text-sm; }
+  .article th, .article td { @apply border border-line px-3 py-2 text-left; }
+
+  /* month calendar */
+  .cal { @apply grid grid-cols-7 gap-1.5; }
+  .cal .wd { @apply px-1 pb-1 text-[11px] font-bold uppercase tracking-[.08em] text-muted; }
+  .cal .day { @apply min-h-24 rounded-lg bg-[#1b1b1b] p-1.5; }
+  .cal .day.out { @apply bg-transparent; }
+  .cal .day.wkend { @apply bg-[#171717]; }
+  .cal .day.today { @apply ring-1 ring-orange; }
+  .cal .dn { @apply mb-1 text-xs font-bold text-muted; }
+  .chip { @apply mb-1 grid gap-0.5 rounded-md px-2 py-1.5 text-[12px] leading-snug font-semibold no-underline; }
+  .chip .k { @apply flex justify-between text-[9.5px] font-bold uppercase tracking-[.08em] opacity-75; }
+  .chip .t { @apply line-clamp-2; }
+  .chip.live { @apply bg-orange text-white; }
+  .chip.ready { @apply bg-green-bg text-green; }
+  .chip.wip { @apply bg-orange-bg text-orange-soft; }
+  .chip.draft { @apply bg-panel-2 text-[#cfcfcf]; }
+  .chip.attn { @apply bg-red-bg text-red; }
+
+  /* task board */
+  .board { @apply grid gap-4 md:grid-cols-3; }
+  .board .col { @apply rounded-xl bg-[#1b1b1b] p-3; }
+  .tcard { @apply mb-2.5 grid gap-2 rounded-lg border border-line bg-panel p-3; }
+  .due { @apply whitespace-nowrap text-xs font-semibold text-muted; }
+  .due.late { @apply text-red; } .due.today { @apply text-amber; }
+
+  /* a side box on the item page */
+  .sidebox { @apply rounded-xl border border-line bg-panel p-4; }
+  .sidebox > h2, .boxh { font-family: var(--font-sans); @apply mb-2.5 text-xs font-bold uppercase tracking-[.1em] text-muted; }
+  .note-bad { @apply rounded-lg bg-red-bg px-3 py-2 text-sm text-red; }
+  .chk { @apply flex items-start gap-2.5 text-sm font-medium; display: flex; }
+  .chk input { @apply mt-0.5 flex-none; }
 }
