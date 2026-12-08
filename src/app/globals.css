@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* Whissel brand: black and charcoal, orange gradient, Bebas Neue headings, DM Sans text */
+@theme {
+  --color-bg: #111111;
+  --color-panel: #232323;
+  --color-panel-2: #2a2a2a;
+  --color-line: #3a3a3a;
+  --color-ink: #ffffff;
+  --color-muted: #9a9a9a;
+  --color-orange: #f26b21;
+  --color-orange-soft: #f7915a;
+  --color-orange-bg: #3a2215;
+  --color-blue: #9cc8f0;
+  --color-blue-bg: #15283a;
+  --color-green: #8fd19e;
+  --color-green-bg: #16301d;
+  --color-red: #ff8a80;
+  --color-red-bg: #3a1a17;
+  --color-amber: #f2b85e;
+  --color-amber-bg: #3a2a10;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "Bebas Neue", "Oswald", Impact, sans-serif;
+}
+
+@layer base {
+  html { background: var(--color-bg); color: var(--color-ink); color-scheme: dark; }
+  body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 400; letter-spacing: .01em; line-height: 1; }
+  h1 { font-size: clamp(40px, 4.4vw, 56px); }
+  h2 { font-size: 26px; }
+  h3 { font-size: 18px; }
+  a { color: inherit; }
+  input, select, textarea { background: #1a1a1a; border: 1px solid var(--color-line); border-radius: 8px; padding: 8px 12px; min-height: 42px; color: var(--color-ink); width: 100%; }
+  textarea { min-height: 80px; }
+  input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--color-orange); }
+  label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--color-orange); outline-offset: 2px; }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-[1320px] px-6; }
+  .panel { @apply rounded-xl border border-line bg-panel p-5; }
+  .panel h2 { @apply mb-3; }
+  .muted { color: var(--color-muted); }
+  .sm { @apply text-[13px] text-muted; }
+  .crumbs { @apply mb-2 text-xs font-bold uppercase tracking-[.14em] text-orange no-underline; }
+
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-panel-2 px-4 text-sm font-semibold no-underline hover:border-orange disabled:opacity-50; }
+  .btn-primary { @apply border-transparent text-white; background: linear-gradient(120deg, #ff9a1f, #ff4a1f); }
+  .btn-sm { @apply min-h-9 px-3 text-sm; }
+  .btn-ghost { @apply border-transparent bg-transparent hover:bg-panel-2; }
+  .btn-danger { @apply text-red; }
+
+  .stats { @apply mb-4 grid gap-3.5; }
+  .stat { @apply grid content-start rounded-xl bg-panel px-4 py-3.5 no-underline; }
+  a.stat { @apply hover:ring-1 hover:ring-orange; }
+  .stat > span { @apply text-[11px] font-bold uppercase tracking-[.08em] text-muted; }
+  .stat > b { font-family: var(--font-display); @apply text-[40px] leading-none font-normal mt-1.5; }
+  .stat > small { @apply mt-1.5 text-[12.5px] text-muted; }
+
+  .pill { @apply inline-block whitespace-nowrap rounded-full bg-panel-2 px-2.5 py-[3px] text-[11px] font-bold uppercase leading-snug tracking-[.04em] text-muted; }
+  .pill-orange { @apply bg-orange-bg text-orange-soft; }
+  .pill-blue { @apply bg-blue-bg text-blue; }
+  .pill-green { @apply bg-green-bg text-green; }
+  .pill-red { @apply bg-red-bg text-red; }
+  .pill-amber { @apply bg-amber-bg text-amber; }
+
+  /* round filter chips */
+  .chips { @apply flex flex-wrap gap-1.5; }
+  .chips a { @apply rounded-lg bg-panel-2 px-3 py-1.5 text-sm font-semibold text-muted no-underline hover:text-ink; }
+  .chips a b { @apply ml-1 font-bold opacity-70; }
+  .chips a[aria-current="page"] { @apply text-white; background: linear-gradient(120deg, #ff9a1f, #ff4a1f); }
+
+  /* underlined page tabs (client pages) */
+  .ctabs { @apply mb-5 flex gap-1 overflow-x-auto border-b border-line; }
+  .ctabs a { @apply whitespace-nowrap border-b-[3px] border-transparent px-4 pt-2 pb-3 font-semibold text-muted no-underline hover:text-ink; }
+  .ctabs a[aria-current="page"] { @apply border-orange text-ink; }
+
+  /* plain tables with thin row lines */
+  .table { @apply w-full border-collapse text-[13.5px]; }
+  .table th { @apply whitespace-nowrap border-b border-line px-3.5 py-3 text-left text-[11px] font-bold uppercase tracking-[.06em] text-muted; }
+  .table td { @apply border-b border-line px-3.5 py-3 align-middle; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+  .table .num { @apply text-right whitespace-nowrap tabular-nums; }
+  .table tr.rowlink { @apply cursor-pointer hover:bg-white/[.04]; }
+
+  .progress { @apply h-1.5 overflow-hidden rounded-full bg-panel-2; }
+  .progress > i { @apply block h-full rounded-full bg-orange; }
+
+  .dot { @apply inline-block size-2 rounded-full; }
+  .up { @apply text-green; }
+  .down { @apply text-red; }
+}
