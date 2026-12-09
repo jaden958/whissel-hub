@@ -1,6 +1,7 @@
 'use server'
 // The lead tracker: add, change status, notes, spam, settings, import. Team only; settings are admin only.
 import { redirect } from 'next/navigation'
+import { withFlash } from '@/lib/flash'
 import { revalidatePath } from 'next/cache'
 import { randomBytes } from 'node:crypto'
 import { eq } from 'drizzle-orm'
@@ -9,7 +10,7 @@ import { clients, leads } from '@/db/schema'
 import { requireAgency, requireAdmin } from '@/lib/perm'
 import { LEAD_SOURCE, LEAD_STATUS, importHash, leadLooksSpam, type ImportLead } from '@/lib/leads'
 
-const go = (path: string, key: 'ok' | 'err', msg: string): never => { revalidatePath('/marketing', 'layout'); redirect(`${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(msg)}`) }
+const go = (path: string, key: 'ok' | 'err', msg: string): never => { revalidatePath('/marketing', 'layout'); redirect(withFlash(path, key, msg)) }
 const str = (fd: FormData, k: string, max = 500) => String(fd.get(k) ?? '').trim().slice(0, max)
 const leadsPath = async (clientId: string) => `/marketing/clients/${(await db.query.clients.findFirst({ where: eq(clients.id, clientId), columns: { slug: true } }))?.slug}/leads`
 

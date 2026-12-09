@@ -3,13 +3,13 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 
 // top tabs: a tab is "on" when the address starts with its path (and matches its ?view, if it has one)
-export function NavLinks({ items }: { items: { href: string; label: string; match?: string[] }[] }) {
+export function NavLinks({ items }: { items: { href: string; label: string; match?: string[]; exact?: boolean }[] }) {
   const path = usePathname(), params = useSearchParams()
-  const isOn = (it: { href: string; match?: string[] }) => {
+  const isOn = (it: { href: string; match?: string[]; exact?: boolean }) => {
     const [p, q] = it.href.split('?')
     if (q) return path === p && params.toString() === q
     // a hub's own root (/agency, /seo) only matches itself, so it doesn't light up on every page of the hub
-    return (it.match ?? [p]).some((m) => path === m || (m.split('/').length > 2 && path.startsWith(m + '/'))) && !(p === '/agency' && params.get('view'))
+    return (it.match ?? [p]).some((m) => path === m || (!it.exact && m.split('/').length > 2 && path.startsWith(m + '/'))) && !(p === '/agency' && params.get('view'))
   }
   return (
     <nav aria-label="Sections" className="flex gap-1 rounded-xl border border-line bg-[#141414] p-1">

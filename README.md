@@ -1,7 +1,6 @@
 # Whissel Hub (Next.js)
 
-The Whissel Strategies hub, rebuilt in Next.js. Done so far: the **foundation**, the **Agency Hub**, the **SEO Hub** and the **Marketing Hub**.
-The client portal still runs on the current hub until it's rebuilt; "View as client" links to it.
+The Whissel Strategies hub, rebuilt in Next.js. Done so far: the **foundation**, the **Agency Hub**, the **SEO Hub**, the **Marketing Hub** and the **client portal**.
 
 **Stack:** Next.js 15 (App Router) · TypeScript · NextAuth v5 (email sign-in links) · Drizzle ORM · PostgreSQL · Tailwind CSS 4 · pnpm · Resend
 
@@ -19,6 +18,8 @@ The client portal still runs on the current hub until it's rebuilt; "View as cli
 | A deliverable: the article, edit form, QA checklist, comments, tasks, history, undo | `src/app/seo/items/[id]` |
 | Marketing Hub: Clients (ad spend), Quality Assurance (Diego), Publishing, Leads, Tasks | `src/app/marketing` |
 | Marketing client pages: Overview, Ads running, Landing pages, Leads (+ import, CSV), Report, Creative, Plan | `src/app/marketing/clients/[slug]` |
+| Client portal: Dashboard, Review (approve or ask for changes), Analytics, Strategy, Marketing (ads, report, leads), Onboarding | `src/app/portal/[slug]` |
+| What a client login may see (only work past internal QA; onboarding first while their steps are open) | `src/lib/portal.ts`, `src/actions/portal.ts` |
 | Pages both hubs share (a deliverable, lists, calendar, plan, publishing, tasks) | `src/views` |
 | Website forms and Zapier send leads to `POST /api/leads?c=<client>&k=<key>` | `src/app/api/leads/route.ts` |
 | QA rules: writer → Mark → Jaden → client (SEO), writer → Diego → client (Marketing) | `src/lib/workflow.ts` |
@@ -39,13 +40,14 @@ pnpm dev
 ```
 
 Open http://localhost:3000 and sign in as `jaden@whisselstrategies.com` (admin). Without `RESEND_API_KEY`,
-the sign-in link is printed in the terminal instead of emailed. `sam@example.com` is a sample client login.
+the sign-in link is printed in the terminal instead of emailed. Sample client logins: `sam@example.com` (approver, two accounts),
+`chris@example.com` (viewer) and `pat@example.com` (a client still onboarding).
 
 ## Deploy (VPS)
 
 1. PostgreSQL on the server (or a managed one). Set `DATABASE_URL`.
 2. Set `AUTH_SECRET`, `AUTH_URL` (the site address), `RESEND_API_KEY`, `EMAIL_FROM` (a domain verified in Resend),
-   and `CURRENT_HUB_URL` (the current hub, for the hubs not rebuilt yet).
+   (`CURRENT_HUB_URL` is no longer needed).
 3. `pnpm install --frozen-lockfile && pnpm db:migrate && pnpm build && pnpm start`
    (behind Caddy or Nginx for HTTPS; Coolify or Docker + PM2 to keep it running).
 4. Back up the database nightly to storage off the server.
@@ -58,7 +60,7 @@ Edit `src/db/schema.ts`, then `pnpm db:generate` (writes a migration in `drizzle
 
 - SEO Hub extras: the image library and images on deliverables (needs file storage: Cloudinary or S3), AI notes, and the bot API for the writer and Grok (WordPress)
 - Marketing Hub extras: Meta and Google lead-form webhooks (the website-form address is done)
-- Client portal, including the client onboarding page
+- Client portal extras: the image library (needs file storage)
 - Nightly jobs: Search Console, GA4, AIclicks, Google Ads, Meta, TikTok, Drive photos; lead intake webhooks
 - Moving the data over from the current hub (Supabase)
 - Sentry (`SENTRY_DSN` is reserved in `.env.example`)

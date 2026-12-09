@@ -10,7 +10,6 @@ import { ClientLogo } from '@/components/ClientLogo'
 import { PathTabs } from '@/components/PathTabs'
 import { SubNavOnly } from '@/components/SubNavOnly'
 
-const OLD_HUB = process.env.CURRENT_HUB_URL
 
 export default async function SeoClientLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -33,7 +32,7 @@ export default async function SeoClientLayout({ children, params }: { children: 
         </div>
         <div className="flex flex-wrap gap-2">
           {isAdmin(me) && <Link className="btn btn-sm" href={`/agency/clients/${slug}/settings`}>Settings</Link>}
-          <Link className="btn btn-sm" href={OLD_HUB ? `${OLD_HUB}/#/portal/${slug}` : '/portal'}>View as client</Link>
+          <Link className="btn btn-sm" href={`/portal/${slug}`}>View as client</Link>
           <Link className="btn btn-sm btn-primary" href={`${base}/plan`}>Plan deliverables</Link>
         </div>
       </div>

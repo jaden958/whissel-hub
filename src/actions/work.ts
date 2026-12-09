@@ -2,6 +2,7 @@
 // Deliverables, QA, planning, publishing dates, tasks and strategy, for both the SEO and Marketing hubs.
 // Each action checks who is signed in first.
 import { redirect } from 'next/navigation'
+import { withFlash } from '@/lib/flash'
 import { revalidatePath } from 'next/cache'
 import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -12,7 +13,7 @@ import { cleanUrl, isMkt } from '@/lib/format'
 import { HUB_BASE, HUB_KINDS, KIND_PATH, PLAN_OPEN, hubOf, itemHref, normKw, parsePlanLines, personName, spreadDays, toPeriod, typesFor, type Hub } from '@/lib/seo'
 import { WorkflowError, moveItem, qaReview, finalReview, marketingReview, clientDecision, undoLast } from '@/lib/workflow'
 
-const go = (path: string, key: 'ok' | 'err', msg: string): never => { revalidatePath('/', 'layout'); redirect(`${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(msg)}`) }
+const go = (path: string, key: 'ok' | 'err', msg: string): never => { revalidatePath('/', 'layout'); redirect(withFlash(path, key, msg)) }
 const done = (path: string, msg: string) => go(path, 'ok', msg)
 const fail = (path: string, msg: string) => go(path, 'err', msg)
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()

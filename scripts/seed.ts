@@ -87,6 +87,15 @@ async function main() {
   const [client] = await db.insert(s.users).values({ name: 'Sam Lee', email: 'sam@example.com', emailVerified: new Date() }).returning()
   const k1 = await db.query.clients.findFirst({ where: (t, { eq }) => eq(t.slug, 'k1speed') })
   if (k1) await db.insert(s.clientMembers).values({ clientId: k1.id, userId: client.id, role: 'approver' })
+  // Sam also approves for Cottage Vacations (two accounts, so the portal shows the account switcher), which shares its report and leads
+  const cv = await db.query.clients.findFirst({ where: (t, { eq }) => eq(t.slug, 'cottage-vacations') })
+  if (cv) { await db.insert(s.clientMembers).values({ clientId: cv.id, userId: client.id, role: 'approver' }); await db.update(s.clients).set({ reportInPortal: true, leadsInPortal: true }).where(eq(s.clients.id, cv.id)) }
+  // a client still onboarding: their portal shows only the onboarding checklist until their steps are done
+  const ob = await db.query.clients.findFirst({ where: (t, { eq }) => eq(t.slug, 'northside-physio') })
+  if (ob) { const [pat] = await db.insert(s.users).values({ name: 'Pat Morgan', email: 'pat@example.com', emailVerified: new Date() }).returning(); await db.insert(s.clientMembers).values({ clientId: ob.id, userId: pat.id, role: 'approver' }) }
+  // a viewer: can see K1 Speed but not approve
+  const [viewer] = await db.insert(s.users).values({ name: 'Chris Viewer', email: 'chris@example.com', emailVerified: new Date() }).returning()
+  if (k1) await db.insert(s.clientMembers).values({ clientId: k1.id, userId: viewer.id, role: 'viewer' })
 
   await seedTasks(team)
   await seedStrategy(team)
