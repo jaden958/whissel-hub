@@ -1,0 +1,77 @@
+// The nightly pull: Search Console, GA4, Google Ads and Meta for every active client with that account linked.
+// Run: pnpm jobs:nightly [--only=gsc,ga4,google,meta] [--client=<slug>] [--days=35]
+// A client's first pull goes back further (16 months of search numbers, 13 months of ads) so the charts start full.
+// Errors are saved on the client (shown on its Connections page) and never stop the other clients.
+import { and, eq } from 'drizzle-orm'
+import { clients } from '../db/schema'
+import { db, pg, recentMonths, type Client } from './common'
+import { hasServiceAccount } from './google'
+import { syncGsc } from './gsc'
+import { syncGa4 } from './ga4'
+import { googleAdsReady, syncGoogleAds } from './googleAds'
+import { metaReady, syncMeta } from './meta'
+
+const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
+const only = arg('only')?.split(',')
+const want = (k: string) => !only || only.includes(k)
+const daysArg = Number(arg('days')) || null
+
+type Job = { key: string; label: string; linked: (c: Client) => unknown; ready: () => boolean; setup: string; run: (c: Client, first: boolean) => Promise<string> }
+const SEO: Job[] = [
+  { key: 'gsc', label: 'Search Console', linked: (c) => c.gscSite, ready: hasServiceAccount, setup: 'the Google service account',
+    run: (c, first) => syncGsc(c, daysArg ?? (first ? 480 : 35)) },
+  { key: 'ga4', label: 'GA4', linked: (c) => c.ga4Property, ready: hasServiceAccount, setup: 'the Google service account',
+    run: (c, first) => syncGa4(c, daysArg ?? (first ? 480 : 35), recentMonths(first ? 13 : 2)) },
+]
+const ADS: Job[] = [
+  { key: 'google', label: 'Google Ads', linked: (c) => c.googleAdsCustomer, ready: googleAdsReady, setup: 'Google Ads API access',
+    run: (c, first) => syncGoogleAds(c, daysArg ?? (first ? 400 : 35), recentMonths(first ? 13 : 2)) },
+  { key: 'meta', label: 'Meta', linked: (c) => c.metaAdAccount, ready: metaReady, setup: 'the Meta access token',
+    run: (c, first) => syncMeta(c, daysArg ?? (first ? 400 : 35), recentMonths(first ? 13 : 2)) },
+]
+
+// runs one group of jobs for a client; returns the error text to save (null = all fine) and whether anything worked
+async function runGroup(c: Client, jobs: Job[], first: boolean) {
+  const errors: string[] = []
+  let ok = false, ran = false
+  for (const j of jobs) {
+    if (!want(j.key) || !j.linked(c)) continue
+    ran = true
+    if (!j.ready()) {
+      console.log(`  ${j.label}: skipped, ${j.setup} isn’t set up on the server yet`)
+      errors.push(`${j.label}: ${j.setup} isn’t set up on the server yet.`)
+      continue
+    }
+    try {
+      console.log(`  ${j.label}: ${await j.run(c, first)}`)
+      ok = true
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      console.error(`  ${j.label} failed: ${msg}`)
+      errors.push(`${j.label}: ${msg}`)
+    }
+  }
+  return { ran, ok, error: errors.length ? errors.join(' ') : null }
+}
+
+async function main() {
+  const slug = arg('client')
+  const list = await db.select().from(clients).where(and(eq(clients.active, true), slug ? eq(clients.slug, slug) : undefined)).orderBy(clients.name)
+  if (slug && !list.length) throw new Error(`No active client with the slug "${slug}".`)
+  let failed = 0
+  for (const c of list) {
+    console.log(c.name)
+    const seo = await runGroup(c, SEO, !c.analyticsSyncedAt)
+    if (seo.ran) await db.update(clients).set({ analyticsError: seo.error, ...(seo.ok ? { analyticsSyncedAt: new Date() } : {}) }).where(eq(clients.id, c.id))
+    const ads = await runGroup(c, ADS, !c.adsSyncedAt)
+    if (ads.ran) await db.update(clients).set({ adsError: ads.error, ...(ads.ok ? { adsSyncedAt: new Date() } : {}) }).where(eq(clients.id, c.id))
+    if (seo.error || ads.error) failed++
+  }
+  console.log(`Done: ${list.length} clients, ${failed} with errors.`)
+  return failed
+}
+
+main()
+  .then((failed) => { process.exitCode = failed ? 1 : 0 })
+  .catch((e) => { console.error(e); process.exitCode = 1 })
+  .finally(() => pg.end())

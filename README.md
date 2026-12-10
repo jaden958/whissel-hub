@@ -50,7 +50,8 @@ the sign-in link is printed in the terminal instead of emailed. Sample client lo
    (`CURRENT_HUB_URL` is no longer needed).
 3. `pnpm install --frozen-lockfile && pnpm db:migrate && pnpm build && pnpm start`
    (behind Caddy or Nginx for HTTPS; Coolify or Docker + PM2 to keep it running).
-4. Back up the database nightly to storage off the server.
+4. Connect the data sources and turn on the nightly pull: see `docs/connect-apis.md`.
+5. Back up the database nightly to storage off the server.
 
 ## Database changes
 
@@ -61,6 +62,6 @@ Edit `src/db/schema.ts`, then `pnpm db:generate` (writes a migration in `drizzle
 - SEO Hub extras: the image library and images on deliverables (needs file storage: Cloudinary or S3), AI notes, and the bot API for the writer and Grok (WordPress)
 - Marketing Hub extras: Meta and Google lead-form webhooks (the website-form address is done)
 - Client portal extras: the image library (needs file storage)
-- Nightly jobs: Search Console, GA4, AIclicks, Google Ads, Meta, TikTok, Drive photos; lead intake webhooks
+- Nightly jobs: AIclicks, TikTok, Drive photos; lead intake webhooks (Search Console, GA4, Google Ads and Meta are done: `pnpm jobs:nightly`, setup in `docs/connect-apis.md`)
 - Moving the data over from the current hub (Supabase)
 - Sentry (`SENTRY_DSN` is reserved in `.env.example`)

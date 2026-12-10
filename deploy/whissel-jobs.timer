@@ -1,0 +1,11 @@
+# Runs whissel-jobs.service every night at 4:30 (server time). Persistent: if the server was off, it runs at the next start.
+[Unit]
+Description=Whissel Hub nightly data pull
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -10,12 +10,14 @@ Tailwind 4, pnpm. No Supabase. Hosted on a Contabo VPS (Caddy + systemd), deploy
 - `pnpm dev`: run locally at http://localhost:3000 (needs PostgreSQL and `.env`; without `RESEND_API_KEY` the sign-in link is printed in the terminal)
 - `pnpm db:migrate` / `pnpm db:seed` (sample data, **local only, never on the server**)
 - Before every commit: `pnpm typecheck && pnpm lint && pnpm build`
+- `pnpm jobs:nightly [--client=<slug>] [--only=gsc,ga4,google,meta]`: the nightly data pull (`src/jobs`, setup in `docs/connect-apis.md`)
 - Schema change: edit `src/db/schema.ts`, then `pnpm db:generate` (writes `drizzle/NNNN_*.sql`), then `pnpm db:migrate`. Commit the migration files.
 
 ## Where things are
 - `src/app/agency`, `src/app/seo`, `src/app/marketing`: the three team hubs. `src/app/portal/[slug]`: the client portal.
 - `src/views`: pages both hubs share (deliverable page, lists, calendar, plan, publishing, tasks, analytics, ads, report). Route files are thin wrappers.
 - `src/actions`: server actions (`work.ts` deliverables/QA/tasks/strategy, `leads.ts`, `portal.ts`). Agency actions live next to their pages.
+- `src/jobs`: the nightly pull (Search Console, GA4, Google Ads, Meta). Runs outside Next.js with its own DB connection, so it must not import `server-only` modules. Scheduled by `deploy/whissel-jobs.timer`.
 - `src/lib/workflow.ts`: the only place a deliverable's status changes.
 - `src/lib/perm.ts` (`requireAgency`, `requireAdmin`, `requireClientAccess`), `src/lib/portal.ts` (what a client may see).
 
@@ -39,7 +41,7 @@ Tailwind 4, pnpm. No Supabase. Hosted on a Contabo VPS (Caddy + systemd), deploy
 
 ## Still to do
 1. Import screens for clients and content plans from the Google Sheets.
-2. Nightly jobs (`src/jobs`, run by a schedule on the server) with the fallback plan above: a `source` column on stored numbers, tables for keyword rankings, keyword stats and API usage/spend; ranks on deliverable pages and Analytics, search volume on the Plan page.
+2. Nightly jobs: Search Console, GA4, Google Ads and Meta are done (`src/jobs`). Still to add: AIclicks, TikTok, and the DataForSEO fallback (a `source` column on stored numbers, tables for keyword rankings, keyword stats and API usage/spend; ranks on deliverable pages and Analytics, search volume on the Plan page).
 3. Meta and Google lead-form webhooks (website forms already work).
 4. The connection for Grok and the writer to publish to WordPress.
 5. Images (Cloudinary or S3) and Sentry.

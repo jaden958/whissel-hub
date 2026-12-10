@@ -1,0 +1,16 @@
+# The nightly pull (Search Console, GA4, Google Ads, Meta). Started by whissel-jobs.timer.
+# Copy both files to /etc/systemd/system/, change User and WorkingDirectory to match the app's own service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now whissel-jobs.timer
+# Run it now:      sudo systemctl start whissel-jobs.service
+# See the output:  journalctl -u whissel-jobs.service -n 100
+[Unit]
+Description=Whissel Hub nightly data pull
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=whissel
+WorkingDirectory=/srv/whissel-hub
+ExecStart=/usr/bin/env pnpm jobs:nightly
+TimeoutStartSec=1h
