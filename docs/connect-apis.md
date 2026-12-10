@@ -4,59 +4,54 @@ The nightly pull (`pnpm jobs:nightly`, code in `src/jobs`) fills the client dash
 the Marketing Hub's ad numbers and the monthly report. This guide covers the setup, done once for the whole agency.
 After that, each client only needs its IDs entered in the hub.
 
-**Keys and tokens go only in `.env` on the server** (and the Google key file next to it). Never commit them,
+**Keys and tokens go only in `.env` on the server.** Never commit them,
 email them or paste them into chat.
 
-| Source | Agency setup (once) | Per client, in the hub |
+| Source | Agency setup (once) | Per client |
 |---|---|---|
-| Search Console | Google service account | Its email added as a user on the property · property on **Connections** |
-| GA4 | Same service account | Its email added as Viewer · property ID on **Connections** |
-| Google Ads | Developer token + OAuth refresh token | Account linked under your manager account · customer ID on **Settings** |
+| Search Console | One Google sign-in (OAuth refresh token) | The agency Google account can see the property · property on **Connections** |
+| GA4 | Same sign-in | The agency Google account has at least Viewer · property ID on **Connections** |
+| Google Ads | Same sign-in + a developer token | Account linked under your manager account · customer ID on **Settings** |
 | Meta Ads | System-user token | Ad account assigned to the system user · ad account ID on **Settings** |
+
+The Google sign-in reads whatever the signed-in Google account can see. Use a shared agency account
+(for example a `reporting@` mailbox in your Workspace) rather than a person's own login, so it keeps working when someone leaves.
 
 ---
 
-## 1. Google service account (Search Console and GA4)
+## 1. Google Cloud project and sign-in (Search Console, GA4, Google Ads)
 
 1. Go to https://console.cloud.google.com and create a project, for example "Whissel Hub".
-2. **APIs & Services → Library**: turn on **Google Search Console API** and **Google Analytics Data API**.
-3. **IAM & Admin → Service Accounts → Create service account**. Name it `whissel-hub`. It needs no roles.
-4. Open it, then **Keys → Add key → Create new key → JSON**. A `.json` file downloads.
-5. Copy the file to the server, outside the app folder, readable only by the app's user:
+2. **APIs & Services → Library**: turn on **Google Search Console API**, **Google Analytics Data API** and **Google Ads API**.
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform): app name "Whissel Hub", audience **Internal**
+   (only people in your Workspace can use it, and its tokens don't expire after 7 days).
+4. **Clients → Create client → Desktop app**, name it "Whissel Hub jobs". Copy the client ID and secret.
+5. On your own computer, in the project folder:
    ```bash
-   scp whissel-hub-key.json server:/etc/whissel-hub/google-sa.json
-   ssh server 'sudo chown whissel /etc/whissel-hub/google-sa.json && sudo chmod 600 /etc/whissel-hub/google-sa.json'
+   GOOGLE_OAUTH_CLIENT_ID=... GOOGLE_OAUTH_CLIENT_SECRET=... pnpm google:token
    ```
-   Then delete the downloaded copy from your computer.
-6. In `.env` on the server: `GOOGLE_SERVICE_ACCOUNT_FILE=/etc/whissel-hub/google-sa.json`
+   Open the address it prints, sign in with the agency Google account, tick every permission, and allow.
+6. In `.env` on the server: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and the `GOOGLE_REFRESH_TOKEN=...` line the script printed.
 
-**For each client:**
-- **Search Console:** Settings → Users and permissions → Add user → the service account's email
-  (`whissel-hub@<project>.iam.gserviceaccount.com`) → **Restricted** is enough.
-  In the hub, enter the property exactly as Search Console names it: `sc-domain:example.com` for a domain property,
-  or `https://www.example.com/` for a URL-prefix one.
-- **GA4:** Admin → Property access management → + → the same email → **Viewer**.
-  In the hub, enter the **property ID** (a number like `312345678`, under Admin → Property details).
+**For each client:** the agency Google account needs access to their Search Console property and GA4 property
+(most likely it already has). In the hub, enter the Search Console property exactly as Search Console names it
+(`sc-domain:example.com` for a domain property, or `https://www.example.com/` for a URL-prefix one) and the GA4
+**property ID** (a number like `312345678`, under Admin → Property details).
+
+*Service account instead (optional):* if your organization allows service-account keys, you can set
+`GOOGLE_SERVICE_ACCOUNT_FILE` to a key file on the server; Search Console and GA4 then use it, and you add its email to each property.
+Workspace organizations block these keys by default (`iam.disableServiceAccountKeyCreation`), which is why the sign-in is the default.
 
 ## 2. Google Ads
 
-You need a Google Ads **manager account (MCC)** with the client accounts linked under it.
+You need a Google Ads **manager account (MCC)** with the client accounts linked under it, and the agency Google account
+from step 1 must have access to that manager account.
 
-1. **Developer token:** in the manager account, Tools → **API Center**. Apply for access.
-   A new token starts at "Test" level and only works on test accounts. Apply for **Basic access**
-   (a short form; approval usually takes a few days). Put it in `GOOGLE_ADS_DEVELOPER_TOKEN`.
-2. **OAuth client:** in the same Google Cloud project, turn on the **Google Ads API**, then
-   **APIs & Services → OAuth consent screen** (Internal if you use Google Workspace, otherwise External and **publish** it;
-   tokens from an unpublished "Testing" app stop working after 7 days).
-   Then **Credentials → Create credentials → OAuth client ID → Desktop app**.
-   Put its ID and secret in `GOOGLE_ADS_CLIENT_ID` and `GOOGLE_ADS_CLIENT_SECRET`.
-3. **Refresh token:** on your own computer, in the project folder:
-   ```bash
-   GOOGLE_ADS_CLIENT_ID=... GOOGLE_ADS_CLIENT_SECRET=... pnpm google-ads:token
-   ```
-   Open the address it prints, sign in with the Google account that can open the manager account, and allow access.
-   Copy the `GOOGLE_ADS_REFRESH_TOKEN=...` line it prints into `.env` on the server.
-4. `GOOGLE_ADS_LOGIN_CUSTOMER_ID` = the manager account's ID (digits, dashes are fine).
+1. **Developer token:** in the manager account, Admin (or Tools) → **API Center**. A new token starts at "Test" level and only
+   works on test accounts. Apply for **Basic access** (a short form; approval usually takes a few days). Put it in `GOOGLE_ADS_DEVELOPER_TOKEN`.
+2. `GOOGLE_ADS_LOGIN_CUSTOMER_ID` = the manager account's ID (digits, dashes are fine).
+
+The sign-in from step 1 already covers Google Ads.
 
 **For each client:** link their account under the manager account (they accept the request), then enter their
 customer ID on the client's **Settings** page.
@@ -100,10 +95,11 @@ If systemd can't find `pnpm`, put its full path (`which pnpm`) in `ExecStart`.
 
 ## Common errors
 
-- **403 "User does not have sufficient permission"** (Search Console / GA4): the service account's email isn't added to that property.
+- **403 "User does not have sufficient permission"** (Search Console / GA4): the agency Google account can't see that property.
 - **404 / "site not found"** (Search Console): the property name differs. Use `sc-domain:` for domain properties.
 - **"DEVELOPER_TOKEN_NOT_APPROVED"**: the developer token is still at Test level. Apply for Basic access.
 - **"USER_PERMISSION_DENIED"** (Google Ads): the account isn't under the manager account, or `GOOGLE_ADS_LOGIN_CUSTOMER_ID` is missing.
-- **"invalid_grant"** (Google Ads): the refresh token expired or was revoked. Run `pnpm google-ads:token` again.
+- **"invalid_grant"**: the Google refresh token was revoked (password change, access removed, or the consent screen isn't Internal). Run `pnpm google:token` again.
+- **403 "insufficient authentication scopes"**: a permission wasn't ticked at sign-in. Run `pnpm google:token` again and tick every box.
 - **Meta "(#200) … ads_read" or "(#100)"**: the ad account isn't assigned to the system user, or the token lacks `ads_read`.
 - **"version … is deprecated"**: raise `GOOGLE_ADS_API_VERSION` or `META_API_VERSION` in `.env`.

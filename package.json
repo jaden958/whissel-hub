@@ -13,7 +13,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "jobs:nightly": "tsx src/jobs/nightly.ts",
-    "google-ads:token": "tsx scripts/google-ads-token.ts"
+    "google:token": "tsx scripts/google-token.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.3",

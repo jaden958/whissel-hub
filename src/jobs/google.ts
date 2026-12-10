@@ -1,5 +1,6 @@
-// Google sign-in for the jobs. Search Console and GA4 use a service account (its JSON key file lives on the server,
-// path in GOOGLE_SERVICE_ACCOUNT_FILE). Google Ads uses an OAuth refresh token (see scripts/google-ads-token.ts).
+// Google sign-in for the jobs. One OAuth refresh token (from `pnpm google:token`) covers Search Console, GA4 and Google Ads:
+// it reads whatever the signed-in Google account can see. Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN.
+// Optional instead, for Search Console and GA4: a service-account JSON key (GOOGLE_SERVICE_ACCOUNT_FILE), if your organization allows keys.
 import { readFileSync } from 'node:fs'
 import { createSign } from 'node:crypto'
 import { getJson } from './common'
@@ -9,10 +10,16 @@ const cache = new Map<string, { token: string; exp: number }>()
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
 type Token = { access_token: string; expires_in: number }
 
-export const hasServiceAccount = () => !!process.env.GOOGLE_SERVICE_ACCOUNT_FILE
+export const hasOAuth = () => ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN'].every((k) => process.env[k])
+export const googleReady = () => !!process.env.GOOGLE_SERVICE_ACCOUNT_FILE || hasOAuth()
+
+// an access token for Search Console or GA4: the service account if one is set, otherwise the OAuth sign-in
+export async function googleToken(scope: string) {
+  return process.env.GOOGLE_SERVICE_ACCOUNT_FILE ? serviceToken(scope) : oauthToken()
+}
 
 let key: { client_email: string; private_key: string } | null = null
-export async function serviceToken(scope: string) {
+async function serviceToken(scope: string) {
   const hit = cache.get(scope)
   if (hit && hit.exp > Date.now() + 60_000) return hit.token
   key ??= JSON.parse(readFileSync(process.env.GOOGLE_SERVICE_ACCOUNT_FILE!, 'utf8'))
@@ -27,13 +34,14 @@ export async function serviceToken(scope: string) {
   return t.access_token
 }
 
-export async function refreshedToken(clientId: string, clientSecret: string, refreshToken: string) {
-  const hit = cache.get(`refresh:${clientId}`)
+export async function oauthToken() {
+  const hit = cache.get('oauth')
   if (hit && hit.exp > Date.now() + 60_000) return hit.token
+  const e = process.env
   const t = await getJson<Token>(TOKEN_URL, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken }),
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: e.GOOGLE_OAUTH_CLIENT_ID!, client_secret: e.GOOGLE_OAUTH_CLIENT_SECRET!, refresh_token: e.GOOGLE_REFRESH_TOKEN! }),
   })
-  cache.set(`refresh:${clientId}`, { token: t.access_token, exp: Date.now() + t.expires_in * 1000 })
+  cache.set('oauth', { token: t.access_token, exp: Date.now() + t.expires_in * 1000 })
   return t.access_token
 }

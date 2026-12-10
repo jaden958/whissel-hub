@@ -5,7 +5,7 @@
 import { and, eq } from 'drizzle-orm'
 import { clients } from '../db/schema'
 import { db, pg, recentMonths, type Client } from './common'
-import { hasServiceAccount } from './google'
+import { googleReady } from './google'
 import { syncGsc } from './gsc'
 import { syncGa4 } from './ga4'
 import { googleAdsReady, syncGoogleAds } from './googleAds'
@@ -18,13 +18,13 @@ const daysArg = Number(arg('days')) || null
 
 type Job = { key: string; label: string; linked: (c: Client) => unknown; ready: () => boolean; setup: string; run: (c: Client, first: boolean) => Promise<string> }
 const SEO: Job[] = [
-  { key: 'gsc', label: 'Search Console', linked: (c) => c.gscSite, ready: hasServiceAccount, setup: 'the Google service account',
+  { key: 'gsc', label: 'Search Console', linked: (c) => c.gscSite, ready: googleReady, setup: 'the Google sign-in',
     run: (c, first) => syncGsc(c, daysArg ?? (first ? 480 : 35)) },
-  { key: 'ga4', label: 'GA4', linked: (c) => c.ga4Property, ready: hasServiceAccount, setup: 'the Google service account',
+  { key: 'ga4', label: 'GA4', linked: (c) => c.ga4Property, ready: googleReady, setup: 'the Google sign-in',
     run: (c, first) => syncGa4(c, daysArg ?? (first ? 480 : 35), recentMonths(first ? 13 : 2)) },
 ]
 const ADS: Job[] = [
-  { key: 'google', label: 'Google Ads', linked: (c) => c.googleAdsCustomer, ready: googleAdsReady, setup: 'Google Ads API access',
+  { key: 'google', label: 'Google Ads', linked: (c) => c.googleAdsCustomer, ready: googleAdsReady, setup: 'Google Ads API access (developer token and Google sign-in)',
     run: (c, first) => syncGoogleAds(c, daysArg ?? (first ? 400 : 35), recentMonths(first ? 13 : 2)) },
   { key: 'meta', label: 'Meta', linked: (c) => c.metaAdAccount, ready: metaReady, setup: 'the Meta access token',
     run: (c, first) => syncMeta(c, daysArg ?? (first ? 400 : 35), recentMonths(first ? 13 : 2)) },

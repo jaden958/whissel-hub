@@ -1,18 +1,16 @@
 // Google Ads → ad_metrics_daily, ads_current and report_monthly 'google'.
-// Needs GOOGLE_ADS_DEVELOPER_TOKEN, GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET, GOOGLE_ADS_REFRESH_TOKEN,
-// and GOOGLE_ADS_LOGIN_CUSTOMER_ID (the manager account) when client accounts are reached through it.
+// Needs GOOGLE_ADS_DEVELOPER_TOKEN, the Google sign-in (see google.ts), and GOOGLE_ADS_LOGIN_CUSTOMER_ID (the manager account).
 import type { RunningAd } from '../db/schema'
 import { getJson, dayIn, monthRange, num, round, type Client } from './common'
-import { refreshedToken } from './google'
+import { hasOAuth, oauthToken } from './google'
 import { saveDaily, saveRunning, saveReport } from './ads'
 
 const VERSION = () => process.env.GOOGLE_ADS_API_VERSION || 'v26'
-const ENV = ['GOOGLE_ADS_DEVELOPER_TOKEN', 'GOOGLE_ADS_CLIENT_ID', 'GOOGLE_ADS_CLIENT_SECRET', 'GOOGLE_ADS_REFRESH_TOKEN'] as const
-export const googleAdsReady = () => ENV.every((k) => process.env[k])
+export const googleAdsReady = () => !!process.env.GOOGLE_ADS_DEVELOPER_TOKEN && hasOAuth()
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- GAQL rows are loosely typed JSON */
 async function gaql(customer: string, query: string): Promise<any[]> {
-  const e = process.env, token = await refreshedToken(e.GOOGLE_ADS_CLIENT_ID!, e.GOOGLE_ADS_CLIENT_SECRET!, e.GOOGLE_ADS_REFRESH_TOKEN!)
+  const e = process.env, token = await oauthToken()
   const login = (e.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '').replace(/\D/g, '')
   const batches = await getJson<{ results?: any[] }[]>(`https://googleads.googleapis.com/${VERSION()}/customers/${customer}/googleAds:searchStream`, {
     method: 'POST', body: JSON.stringify({ query }),

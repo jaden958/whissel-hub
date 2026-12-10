@@ -3,12 +3,12 @@ import { eq, sql } from 'drizzle-orm'
 import { analyticsDaily, pageMetrics } from '../db/schema'
 import { pageKeyOf } from '../lib/seo'
 import { db, getJson, dayIn, shift, round, chunks, type Client } from './common'
-import { serviceToken } from './google'
+import { googleToken } from './google'
 
 type Row = { keys: string[]; clicks: number; impressions: number; position: number }
 
 async function query(site: string, body: object) {
-  const token = await serviceToken('https://www.googleapis.com/auth/webmasters.readonly')
+  const token = await googleToken('https://www.googleapis.com/auth/webmasters.readonly')
   const r = await getJson<{ rows?: Row[] }>(`https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`, {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
   })

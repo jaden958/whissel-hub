@@ -1,19 +1,21 @@
-// Gets the Google Ads refresh token, once. Run on your own computer (it opens a sign-in page in your browser):
-//   GOOGLE_ADS_CLIENT_ID=... GOOGLE_ADS_CLIENT_SECRET=... pnpm google-ads:token
-// Sign in with the Google account that has access to the agency's Google Ads manager account.
-// Put the printed token in GOOGLE_ADS_REFRESH_TOKEN in .env on the server. Don't commit it or paste it into chat.
+// Gets the Google refresh token for the nightly pull (Search Console, GA4 and Google Ads), once.
+// Run on your own computer (it opens a sign-in page in your browser):
+//   GOOGLE_OAUTH_CLIENT_ID=... GOOGLE_OAUTH_CLIENT_SECRET=... pnpm google:token
+// Sign in with the agency Google account that can see the clients' Search Console, GA4 and the Google Ads manager account.
+// Put the printed line in .env on the server. Don't commit it or paste it into chat.
 import 'dotenv/config'
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 
-const id = process.env.GOOGLE_ADS_CLIENT_ID, secret = process.env.GOOGLE_ADS_CLIENT_SECRET
+const id = process.env.GOOGLE_OAUTH_CLIENT_ID, secret = process.env.GOOGLE_OAUTH_CLIENT_SECRET
 if (!id || !secret) {
-  console.error('Set GOOGLE_ADS_CLIENT_ID and GOOGLE_ADS_CLIENT_SECRET first (the OAuth client of type "Desktop app").')
+  console.error('Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET first (the OAuth client of type "Desktop app").')
   process.exit(1)
 }
+const SCOPES = ['https://www.googleapis.com/auth/webmasters.readonly', 'https://www.googleapis.com/auth/analytics.readonly', 'https://www.googleapis.com/auth/adwords']
 const port = 8765, redirect = `http://127.0.0.1:${port}`, state = randomBytes(16).toString('hex')
 const url = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
-  client_id: id, redirect_uri: redirect, response_type: 'code', scope: 'https://www.googleapis.com/auth/adwords', access_type: 'offline', prompt: 'consent', state,
+  client_id: id, redirect_uri: redirect, response_type: 'code', scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', state,
 })}`
 
 const server = createServer(async (req, res) => {
@@ -28,10 +30,13 @@ const server = createServer(async (req, res) => {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code: q.get('code')!, client_id: id, client_secret: secret, redirect_uri: redirect, grant_type: 'authorization_code' }),
   })
-  const t = await r.json() as { refresh_token?: string; error_description?: string }
+  const t = await r.json() as { refresh_token?: string; scope?: string; error_description?: string }
   res.end(t.refresh_token ? 'Done. You can close this tab and go back to the terminal.' : 'No refresh token came back. Check the terminal.')
-  if (t.refresh_token) console.log(`\nGOOGLE_ADS_REFRESH_TOKEN=${t.refresh_token}\n\nPut this line in .env on the server.`)
-  else console.error('No refresh token:', t.error_description || r.status)
+  const missing = SCOPES.filter((s) => !t.scope?.split(' ').includes(s))
+  if (t.refresh_token) {
+    console.log(`\nGOOGLE_REFRESH_TOKEN=${t.refresh_token}\n\nPut this line in .env on the server.`)
+    if (missing.length) console.log(`\nWarning: these permissions weren't ticked, so their data won't pull: ${missing.join(', ')}. Run this again and tick every box.`)
+  } else console.error('No refresh token:', t.error_description || r.status)
   server.close()
 })
 server.listen(port, '127.0.0.1', () => console.log(`Open this address in your browser and sign in:\n\n${url}\n`))
