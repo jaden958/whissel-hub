@@ -13,7 +13,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" />
       </head>
-      <body className="min-h-screen antialiased">
+      {/* browser extensions such as Grammarly add attributes to <body> before React loads; don't treat that as an error */}
+      <body className="min-h-screen antialiased" suppressHydrationWarning>
         {children}
         <Suspense><Toast /></Suspense>
       </body>
