@@ -1,47 +1,53 @@
 import Link from 'next/link'
-import { and, asc, desc, eq, gte } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm'
 import { db } from '@/db'
 import { analyticsDaily, pageMetrics } from '@/db/schema'
 import { seoClient, clientItems } from '@/lib/seoData'
 import { compact, pct, ago, shortDay } from '@/lib/format'
-import { itemName, pageKeyOf, typeOne } from '@/lib/seo'
+import { itemName, pageKeyOf, thisMonth, typeOne } from '@/lib/seo'
+import { PERIODS, periodQuery, resolvePeriod, totals } from '@/lib/periods'
 import { Change } from '@/components/Stat'
 import { DailyChart } from '@/components/DailyChart'
+import { MonthStep } from '@/components/seo'
 
-const PERIODS = [['28', 'Last 28 days'], ['90', 'Last 90 days'], ['365', 'Last 365 days']] as const
+const OPTIONS = [['28', 'Last 28 days'], ...PERIODS] as const
 
 // a client's search numbers: Search Console, GA4 and AIclicks (team and portal)
-export async function AnalyticsView({ slug, sp, portal }: { slug: string; sp: { p?: string }; portal?: boolean }) {
-  const client = await seoClient(slug), days = Number(PERIODS.find(([k]) => k === sp.p)?.[0] ?? 28)
-  const start = new Date(Date.now() - 2 * days * 864e5).toISOString().slice(0, 10), mid = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)
+export async function AnalyticsView({ slug, sp, portal }: { slug: string; sp: { p?: string; m?: string }; portal?: boolean }) {
+  const client = await seoClient(slug), per = resolvePeriod(sp.p, sp.m, '28')
+  const q = (x: typeof per) => periodQuery(x, {}, '28') || '?'
   const [rows, pages, items] = await Promise.all([
-    db.select().from(analyticsDaily).where(and(eq(analyticsDaily.clientId, client.id), gte(analyticsDaily.day, start))).orderBy(asc(analyticsDaily.day)),
+    db.select().from(analyticsDaily).where(and(eq(analyticsDaily.clientId, client.id), gte(analyticsDaily.day, [per.cur.start, per.prev.start].sort()[0]), lte(analyticsDaily.day, per.cur.end))).orderBy(asc(analyticsDaily.day)),
     db.select().from(pageMetrics).where(eq(pageMetrics.clientId, client.id)).orderBy(desc(pageMetrics.clicks)).limit(25),
     clientItems(client.id),
   ])
-  const cur = rows.filter((r) => r.day >= mid), prev = rows.filter((r) => r.day < mid)
-  const sum = (l: typeof rows, f: (r: (typeof rows)[number]) => number | null) => { const v = l.map(f).filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null }
-  const avg = (l: typeof rows, f: (r: (typeof rows)[number]) => number | null) => { const v = l.map(f).filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null }
+  const cur = totals(rows, per.cur), prev = totals(rows, per.prev)
   const tiles = [
-    { l: 'Clicks from Google', v: sum(cur, (r) => r.clicks), p: sum(prev, (r) => r.clicks), f: compact },
-    { l: 'Times shown', v: sum(cur, (r) => r.impressions), p: sum(prev, (r) => r.impressions), f: compact },
-    { l: 'Avg position', v: avg(cur, (r) => r.position), p: avg(prev, (r) => r.position), f: (x: number) => x.toFixed(1), lower: true },
-    { l: 'Visits from search', v: sum(cur, (r) => r.organicSessions), p: sum(prev, (r) => r.organicSessions), f: compact },
-    { l: 'Leads from search', v: sum(cur, (r) => r.organicKeyEvents), p: sum(prev, (r) => r.organicKeyEvents), f: compact },
-    { l: 'AI visibility', v: avg(cur, (r) => r.aiVisibility), p: avg(prev, (r) => r.aiVisibility), f: (x: number) => `${x.toFixed(1)}%`, pts: true },
+    { l: 'Clicks from Google', v: cur.clicks, p: prev.clicks, f: compact },
+    { l: 'Times shown', v: cur.impressions, p: prev.impressions, f: compact },
+    { l: 'Avg position', v: cur.position, p: prev.position, f: (x: number) => x.toFixed(1), lower: true },
+    { l: 'Visits from search', v: cur.sessions, p: prev.sessions, f: compact },
+    { l: 'Leads from search', v: cur.leads, p: prev.leads, f: compact },
+    { l: 'AI visibility', v: cur.ai, p: prev.ai, f: (x: number) => `${x.toFixed(1)}%`, pts: true },
   ]
   const byKey = new Map(items.filter((i) => i.liveUrl).map((i) => [pageKeyOf(i.liveUrl), i]))
   const connected = client.gscSite || client.ga4Property || client.aiclicksDomain
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <p className="sm">{connected ? <>Numbers updated {ago(client.analyticsSyncedAt)}{!portal && client.analyticsError && <span className="text-red"> · Problem: {client.analyticsError}</span>}</> : portal ? 'Your search numbers show here once we’ve connected Search Console and Google Analytics.' : <>Not connected. <Link href={`/agency/clients/${slug}/connections`} className="text-orange-soft">Connect Search Console, GA4 and AIclicks</Link></>}</p>
-        <nav className="chips" aria-label="Period">{PERIODS.map(([k, l]) => <Link key={k} href={`?p=${k}`} aria-current={days === Number(k) ? 'page' : undefined}>{l}</Link>)}</nav>
+        <div className="grid justify-items-end gap-2">
+          <nav className="chips justify-end" aria-label="Period">{OPTIONS.map(([k, l]) => <Link key={k} href={q({ ...per, key: k, monthly: k === 'm' || k === 'my' })} aria-current={per.key === k ? 'page' : undefined}>{l}</Link>)}</nav>
+          <div className="flex items-center gap-3">
+            {per.monthly && <MonthStep month={per.month} href={(x) => q({ ...per, month: x })} max={thisMonth()} />}
+            <span className="sm">{per.label}</span>
+          </div>
+        </div>
       </div>
       <div className="stats grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        {tiles.map((t) => <div key={t.l} className="stat"><span>{t.l}</span><b>{t.v == null ? '—' : t.f(t.v)}</b><small>{t.v != null && t.p != null ? <>vs the {days} days before <Change value={t.pts ? t.v - t.p : t.lower ? t.p - t.v : pct(t.v, t.p)} unit={t.pts ? ' pts' : t.lower ? '' : '%'} digits={t.pts || t.lower ? 1 : 0} /></> : 'No earlier numbers'}</small></div>)}
+        {tiles.map((t) => <div key={t.l} className="stat"><span>{t.l}</span><b>{t.v == null ? '—' : t.f(t.v)}</b><small>{t.v != null && t.p != null ? <>vs before <Change value={t.pts ? t.v - t.p : t.lower ? t.v - t.p : pct(t.v, t.p)} unit={t.pts ? ' pts' : t.lower ? '' : '%'} digits={t.pts || t.lower ? 1 : 0} invert={t.lower} /></> : 'No earlier numbers'}</small></div>)}
       </div>
-      <section className="panel mb-4"><h2>Clicks from Google per day</h2><DailyChart label="Clicks" points={cur.filter((r) => r.clicks != null).map((r) => [r.day, r.clicks!])} /></section>
+      <section className="panel mb-4"><h2>Clicks from Google per day</h2><DailyChart label="Clicks" points={cur.daily} /></section>
       <section className="panel">
         <h2>Top pages</h2>
         {pages.length ? <div className="overflow-x-auto"><table className="table">

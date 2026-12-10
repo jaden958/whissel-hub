@@ -10,18 +10,34 @@ import { PageHead } from '@/components/PageHead'
 import { ClientLogo } from '@/components/ClientLogo'
 import { Change } from '@/components/Stat'
 import { DeliveryBar, BarLegend, MonthStep, monthQuery } from '@/components/seo'
+import { resolvePeriod, periodQuery } from '@/lib/periods'
+import { ClientsAnalytics } from '@/views/ClientsAnalytics'
 
-export default async function SeoClients({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const m = toPeriod((await searchParams).m) ?? thisMonth()
+export default async function SeoClients({ searchParams }: { searchParams: Promise<{ m?: string; view?: string; p?: string }> }) {
+  const sp = await searchParams, analytics = sp.view === 'analytics'
+  const m = toPeriod(sp.m) ?? thisMonth()
   const [{ clients, hidden }, perf, items] = await Promise.all([
-    seoClients(), performance(28),
-    db.select({ clientId: contentItems.clientId, kind: contentItems.kind, status: contentItems.status }).from(contentItems).where(and(eq(contentItems.period, m), inArray(contentItems.kind, SEO_KINDS))),
+    seoClients(), analytics ? null : performance(28),
+    analytics ? [] : db.select({ clientId: contentItems.clientId, kind: contentItems.kind, status: contentItems.status }).from(contentItems).where(and(eq(contentItems.period, m), inArray(contentItems.kind, SEO_KINDS))),
   ])
+  const per = resolvePeriod(sp.p, sp.m)
+  const head = (
+    <PageHead title="Clients" note={hidden ? <Link href="/agency/onboarding" className="-mt-3 mb-4 inline-block text-[13px] text-muted no-underline hover:text-orange-soft">{hidden} client{hidden === 1 ? ' is' : 's are'} onboarding and hidden here · see Onboarding →</Link> : null}>
+      <div className="flex flex-wrap items-center gap-3">
+        {analytics
+          ? per.monthly && <MonthStep month={per.month} href={(x) => `/seo${periodQuery({ ...per, month: x }, { view: 'analytics' })}`} max={thisMonth()} />
+          : <MonthStep month={m} href={(x) => `/seo${monthQuery(x)}`} />}
+        <nav className="chips" aria-label="View">
+          <Link href={`/seo${monthQuery(analytics && per.monthly ? per.month : m)}`} aria-current={analytics ? undefined : 'page'}>Deliverables</Link>
+          <Link href={`/seo${monthQuery(m, { view: 'analytics' })}`} aria-current={analytics ? 'page' : undefined}>Analytics</Link>
+        </nav>
+      </div>
+    </PageHead>
+  )
+  if (analytics) return <>{head}<ClientsAnalytics list={clients} per={per} /></>
   return (
     <>
-      <PageHead title="Clients" note={hidden ? <Link href="/agency/onboarding" className="-mt-3 mb-4 inline-block text-[13px] text-muted no-underline hover:text-orange-soft">{hidden} client{hidden === 1 ? ' is' : 's are'} onboarding and hidden here · see Onboarding →</Link> : null}>
-        <MonthStep month={m} href={(x) => `/seo${monthQuery(x)}`} />
-      </PageHead>
+      {head}
       {clients.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {clients.map((c) => {
@@ -31,7 +47,7 @@ export default async function SeoClients({ searchParams }: { searchParams: Promi
             const sum = (f: 'live' | 'qa' | 'draft' | 'target') => types.reduce((a, t) => a + t[f], 0)
             const target = sum('target'), live = sum('live'), qa = sum('qa'), draft = sum('draft')
             const st = (s: string) => mine.filter((i) => i.status === s).length, mark = st('internal_qa'), jaden = st('final_qa')
-            const P = perf.seo.get(c.id), href = `/seo/clients/${c.slug}`
+            const P = perf?.seo.get(c.id), href = `/seo/clients/${c.slug}`
             const qaHref = (stage: string) => `/seo/qa?stage=${stage}&c=${c.slug}&m=${mParam(m)}`
             const pills: [string, number, string, string?][] = [['Not started', Math.max(0, target - live - qa - draft), 'bg-panel-2'], ['Draft', draft, 's-draft'], ['Mark', mark, 's-qa', qaHref('qa')], ['Jaden', jaden, 's-qa', qaHref('final')], ['Client', st('client_review'), 's-qa'], ['Live', live, 's-live']]
             return (
