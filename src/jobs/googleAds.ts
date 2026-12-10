@@ -26,7 +26,7 @@ const AD_FIELDS = `ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.type, 
 const adName = (r: any) => r.adGroupAd?.ad?.name || r.adGroupAd?.ad?.responsiveSearchAd?.headlines?.[0]?.text || `${String(r.adGroupAd?.ad?.type || 'Google').toLowerCase().replace(/_/g, ' ')} ad`
 
 export async function syncGoogleAds(c: Client, days: number, months: string[]) {
-  const cid = c.googleAdsCustomer!, start = dayIn(days), end = dayIn(1)
+  const cid = String(c.googleAdsCustomer).replace(/\D/g, ''), start = dayIn(days), end = dayIn(1)
   const [daily, active, ads] = await Promise.all([
     gaql(cid, `SELECT segments.date, customer.currency_code, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.phone_calls
       FROM customer WHERE segments.date BETWEEN '${start}' AND '${end}'`),

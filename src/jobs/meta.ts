@@ -31,7 +31,7 @@ const range = (since: string, until: string) => JSON.stringify({ since, until })
 const ACTIVE = JSON.stringify([{ field: 'ad.effective_status', operator: 'IN', value: ['ACTIVE'] }])
 
 export async function syncMeta(c: Client, days: number, months: string[]) {
-  const act = `act_${c.metaAdAccount}`, start = dayIn(days), end = dayIn(1)
+  const act = `act_${String(c.metaAdAccount).replace(/\D/g, '')}`, start = dayIn(days), end = dayIn(1)
   const [daily, active, adStats] = await Promise.all([
     graph(`${act}/insights`, { level: 'account', time_increment: '1', time_range: range(start, end), fields: 'spend,impressions,clicks,actions,action_values,account_currency' }),
     graph(`${act}/ads`, { effective_status: JSON.stringify(['ACTIVE']), fields: 'id,name,adset{name},campaign{name},creative{thumbnail_url}' }),
