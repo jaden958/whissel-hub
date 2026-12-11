@@ -36,6 +36,20 @@
       "when": 1797010463626,
       "tag": "0004_sheets_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797015659721,
+      "tag": "0005_ai_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797016983313,
+      "tag": "0006_strategy_briefs",
+      "breakpoints": true
     }
   ]
 }

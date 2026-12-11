@@ -13,7 +13,8 @@ import { MarketingView } from '@/components/MarketingView'
 import { Markdown } from '@/components/Markdown'
 import { ItemFields } from '@/components/ItemFields'
 import { Submit } from '@/components/Buttons'
-import { updateItem, deleteItem, addComment, moveAction, qaAction, finalAction, marketingQaAction, recordClientDecision, undoAction } from '@/actions/work'
+import { aiReady, itemText, lastAiReview, reviewHash } from '@/lib/aiReview'
+import { updateItem, deleteItem, addComment, aiCheckAction, moveAction, qaAction, finalAction, marketingQaAction, recordClientDecision, undoAction } from '@/actions/work'
 
 export type ItemSP = { tab?: string; run?: string; c?: string; m?: string }
 
@@ -25,7 +26,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
   if (!row) notFound()
   const { i, c } = row
   const hub = hubOf(i.kind), base = HUB_BASE[hub], mk = hub === 'marketing'
-  const [notes, log, qas, apps, list, itemTasks, metrics, people, undo] = await Promise.all([
+  const [notes, log, qas, apps, list, itemTasks, metrics, people, undo, ai] = await Promise.all([
     db.select().from(comments).where(eq(comments.itemId, id)).orderBy(asc(comments.createdAt)),
     db.select().from(statusLog).where(eq(statusLog.itemId, id)).orderBy(asc(statusLog.id)),
     db.select().from(qaReviews).where(eq(qaReviews.itemId, id)).orderBy(asc(qaReviews.createdAt)),
@@ -35,6 +36,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
     i.liveUrl ? db.select().from(pageMetrics).where(and(eq(pageMetrics.clientId, c.id), eq(pageMetrics.pageKey, pageKeyOf(i.liveUrl)))) : Promise.resolve([]),
     db.select({ id: users.id, name: users.name, email: users.email }).from(users),
     canUndo(me, id, i.status),
+    mk ? Promise.resolve(null) : lastAiReview(db, id),
   ])
   const who = (uid: string | null) => personName(people.find((p) => p.id === uid)) || 'Someone'
   const skipClient = mk ? c.marketingClientApproval === false : c.seoClientApproval === false, checklist = list[0]?.items ?? []
@@ -171,6 +173,22 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
               {P ? <div className="grid grid-cols-3 gap-2 text-center">{[['Clicks', P.clicks.toLocaleString('en-CA')], ['Times shown', P.impressions.toLocaleString('en-CA')], ['Avg position', P.position == null ? '—' : P.position.toFixed(1)]].map(([l, v]) => <div key={l} className="rounded-lg bg-[#1b1b1b] py-2"><b className="font-display text-2xl font-normal">{v}</b><div className="text-[11px] text-muted">{l}</div></div>)}</div>
                 : <p className="sm">No Search Console numbers for this page yet.</p>}
               <p className="mt-2 text-xs"><Ext url={i.liveUrl} text="Open the live page ↗" /></p>
+            </section>
+          )}
+          {!mk && (
+            <section className="sidebox">
+              <h2>AI notes</h2>
+              {ai ? (
+                <>
+                  {ai.verdict === 'verified'
+                    ? <p className="m-0 font-bold text-green">✓ Verified</p>
+                    : <ul className="m-0 grid gap-2 p-0">{ai.notes.map((n, k) => <li key={k} className="list-none rounded-lg bg-[#1b1b1b] px-3 py-2 text-sm"><span className={`pill mr-1.5 ${n.level === 'fix' ? 'pill-red' : 'pill-orange'}`}>{n.level === 'fix' ? 'Fix' : 'Check'}</span>{n.note}</li>)}</ul>}
+                  <p className="mt-2 text-xs text-muted">Checked against the strategy {when(ai.createdAt)}{ai.requestedBy ? ` by ${who(ai.requestedBy)}` : ' (nightly)'}{ai.contentHash !== reviewHash(i) ? ' · it has changed since' : ''}</p>
+                </>
+              ) : <p className="sm">{itemText(i) ? 'Not checked yet.' : 'Nothing to check until there’s text.'}</p>}
+              {itemText(i) && (aiReady()
+                ? <form action={aiCheckAction.bind(null, id)} className="mt-2"><Submit className="btn btn-sm">{ai ? 'Check again' : 'Check with AI'}</Submit></form>
+                : <p className="mt-2 text-xs text-muted">Add ANTHROPIC_API_KEY to .env to turn the AI check on.</p>)}
             </section>
           )}
           <section className="sidebox">

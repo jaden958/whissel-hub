@@ -190,6 +190,19 @@ export const qaReviews = pgTable('qa_reviews', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('qa_reviews_item').on(t.itemId)])
 
+// the AI check: the article compared with the client's strategy. Team only, never shown in the portal.
+export const aiReviews = pgTable('ai_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  verdict: text('verdict').notNull(), // 'verified' | 'issues'
+  notes: jsonb('notes').$type<{ level: 'fix' | 'check'; note: string }[]>().notNull().default(sql`'[]'::jsonb`),
+  contentHash: text('content_hash').notNull(), // what was checked, so the nightly run skips unchanged work
+  model: text('model').notNull(),
+  requestedBy: text('requested_by').references(() => users.id, { onDelete: 'set null' }), // null = automatic, when it was sent to Mark
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ai_reviews_item').on(t.itemId, t.createdAt)])
+
 // every client decision (or one the team recorded for them), kept forever
 export const approvals = pgTable('approvals', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -256,6 +269,16 @@ export const strategySections = pgTable('strategy_sections', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
 }, (t) => [index('strategy_sections_client').on(t.clientId, t.position)])
+
+// the short version of a client's strategy the AI check reads (made by the "AI checker" button). Team only.
+export const strategyBriefs = pgTable('strategy_briefs', {
+  clientId: uuid('client_id').primaryKey().references(() => clients.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(), // Markdown
+  sourceHash: text('source_hash').notNull(), // the strategy it was made from, to tell when it's out of date
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }), // null = made automatically
+  editedByHand: boolean('edited_by_hand').notNull().default(false),
+})
 
 export const strategyRevisions = pgTable('strategy_revisions', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),

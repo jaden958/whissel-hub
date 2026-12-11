@@ -11,6 +11,7 @@ import { clients, contentItems, comments, tasks, strategySections, strategyRevis
 import { requireAgency } from '@/lib/perm'
 import { cleanUrl, isMkt } from '@/lib/format'
 import { HUB_BASE, HUB_KINDS, KIND_PATH, PLAN_OPEN, hubOf, itemHref, normKw, parsePlanLines, personName, spreadDays, toPeriod, typesFor, type Hub } from '@/lib/seo'
+import { AiError, aiCheck } from '@/lib/aiReview'
 import { WorkflowError, moveItem, qaReview, finalReview, marketingReview, clientDecision, undoLast } from '@/lib/workflow'
 
 const go = (path: string, key: 'ok' | 'err', msg: string): never => { revalidatePath('/', 'layout'); redirect(withFlash(path, key, msg)) }
@@ -83,6 +84,17 @@ export async function addComment(id: string, fd: FormData) {
   if (!body) return fail(itemHref({ id, kind: it.kind }), 'Write a comment first.')
   await db.insert(comments).values({ itemId: id, clientId: it.clientId, userId: me.id, author: personName(me), body, internal: fd.get('internal') === 'on' })
   return done(itemHref({ id, kind: it.kind }), fd.get('internal') === 'on' ? 'Comment added (team only)' : 'Comment added: the client can see it')
+}
+
+// the AI compares the deliverable with the client's strategy and leaves team-only notes
+export async function aiCheckAction(id: string) {
+  const me = await requireAgency()
+  if (!isId(id)) return fail('/seo', 'That deliverable no longer exists.')
+  const back = await itemPath(id)
+  let verdict: string
+  try { verdict = (await aiCheck(db, id, me.id)).verdict }
+  catch (e) { console.error('AI check failed', e); return fail(back, e instanceof AiError ? e.message : 'The AI check didn’t work this time. Try again in a minute.') }
+  return done(back, verdict === 'verified' ? 'AI check: verified' : 'AI check: notes left below')
 }
 
 // ───────────────────────────── moving through QA

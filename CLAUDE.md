@@ -17,6 +17,7 @@ Tailwind 4, pnpm. No Supabase. Hosted on a Contabo VPS (Caddy + systemd), deploy
 - `src/app/agency`, `src/app/seo`, `src/app/marketing`: the three team hubs. `src/app/portal/[slug]`: the client portal.
 - `src/views`: pages both hubs share (deliverable page, lists, calendar, plan, publishing, tasks, analytics, ads, report). Route files are thin wrappers.
 - `src/actions`: server actions (`work.ts` deliverables/QA/tasks/strategy, `leads.ts`, `portal.ts`). Agency actions live next to their pages.
+- `src/lib/aiReview.ts`: the AI check (the "AI checker" button on the Strategy tab makes a short brief; each deliverable is checked against it when it's sent to Mark, or with "Check with AI"). Needs `ANTHROPIC_API_KEY`.
 - `src/jobs`: the nightly pull (Search Console, GA4, Google Ads, Meta). Runs outside Next.js with its own DB connection, so it must not import `server-only` modules. Scheduled by `deploy/whissel-jobs.timer`.
 - `src/lib/workflow.ts`: the only place a deliverable's status changes.
 - `src/lib/perm.ts` (`requireAgency`, `requireAdmin`, `requireClientAccess`), `src/lib/portal.ts` (what a client may see).
@@ -24,7 +25,7 @@ Tailwind 4, pnpm. No Supabase. Hosted on a Contabo VPS (Caddy + systemd), deploy
 ## Rules that must not break
 - **Every server action checks permissions first** (`requireAgency` / `requireAdmin` / portal membership). Pages are not the security boundary; actions are.
 - **QA order:** SEO = writer → Mark (first reviewer, checklist) → Jaden (final reviewer) → client → published. Marketing = writer → Diego (marketing reviewer, checklist) → client. Clients with approval turned off skip the client step. Status changes go through `src/lib/workflow.ts` and are logged in `status_log` (undo within 10 minutes).
-- **Clients only see work past internal QA** (`VISIBLE` in `src/lib/portal.ts`), never `internal` comments, team-only strategy sections, spam leads or lead notes. Viewers can't approve; approvers can.
+- **Clients only see work past internal QA** (`VISIBLE` in `src/lib/portal.ts`), never `internal` comments, team-only strategy sections, spam leads, lead notes or AI notes (`ai_reviews`). Viewers can't approve; approvers can.
 - While a client's onboarding steps are open, their portal shows only the onboarding page. Onboarding answers must never contain passwords (refused in `answerStep`).
 - Secrets live only in `.env` on the server. Never commit `.env`, API keys, tokens or real client data.
 - Lead intake (`/api/leads?c=<slug>&k=<key>`) checks the client's secret key with a constant-time compare and flags spam rather than dropping it.

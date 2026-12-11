@@ -19,6 +19,7 @@
     "strategy:import": "tsx scripts/import-strategy.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@auth/drizzle-adapter": "^1.11.3",
     "drizzle-orm": "^0.45.4",
     "next": "15.5.29",
