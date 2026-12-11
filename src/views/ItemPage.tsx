@@ -143,7 +143,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
               <Link href={`${here}?tab=edit`} className="btn btn-sm absolute top-4 right-4">Edit details</Link>
               {['ad', 'video', 'graphic'].includes(i.kind) ? <MarketingView i={i} client={c} /> : i.kind === 'gbp' ? (
                 <>
-                  <p className="sm">Google Business post · {i.category || 'Update'} · Button: <b className="text-ink">{i.cta || '—'}</b>{i.publishDate && <> · Goes out {shortDay(i.publishDate)}</>}</p>
+                  <p className="sm">GMB post · {i.category || 'Update'} · Button: <b className="text-ink">{i.cta || '—'}</b>{i.publishDate && <> · Goes out {shortDay(i.publishDate)}</>}</p>
                   <p className="mt-4 text-[17px] leading-relaxed whitespace-pre-line">{i.body || 'No copy yet.'}</p>
                   {i.linkedUrl && <p className="sm mt-4">Links to <Ext url={i.linkedUrl} /></p>}
                 </>

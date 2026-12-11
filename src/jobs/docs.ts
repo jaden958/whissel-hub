@@ -37,6 +37,7 @@ export async function syncDocs(opts: { write: boolean; from: string; only?: stri
       try { doc = await fetchDoc(id) } catch (e) {
         const why = e instanceof Error ? e.message : String(e)
         if (/^403 .*(insufficient|scope)/i.test(why)) throw new Error('the Google sign-in has no Google Docs access yet: run `pnpm google:token --save` again')
+        if (/^403 .*(has not been used|is disabled)/i.test(why)) throw new Error('the Google Docs API is off in the Google Cloud project: turn it on under APIs & Services → Library → Google Docs API')
         res.failed.push({ title: name, why: /^40[34]/.test(why) ? 'no access to this doc, or it was deleted' : why }); continue
       }
       res.read++
@@ -56,13 +57,14 @@ export async function syncDocs(opts: { write: boolean; from: string; only?: stri
   return res
 }
 
-// Docs allows about 300 reads a minute; wait and retry when it says slow down
+// Docs allows about 300 reads a minute; wait and retry when it says slow down. Also retried: "API has not been used",
+// which Google sends for a few minutes after the API is switched on, until every server knows.
 async function fetchDoc(id: string, tries = 4): Promise<any> {
   const token = await googleToken(SCOPE)
   try {
     return await getJson(`https://docs.googleapis.com/v1/documents/${id}?includeTabsContent=true`, { headers: { authorization: `Bearer ${token}` } })
   } catch (e) {
-    if (tries > 1 && e instanceof Error && /^(429|5\d\d) /.test(e.message)) { await new Promise((r) => setTimeout(r, 30_000)); return fetchDoc(id, tries - 1) }
+    if (tries > 1 && e instanceof Error && (/^(429|5\d\d) /.test(e.message) || /^403 .*has not been used/.test(e.message))) { await new Promise((r) => setTimeout(r, 30_000)); return fetchDoc(id, tries - 1) }
     throw e
   }
 }
@@ -127,7 +129,7 @@ function run(r: any, heading: boolean): string {
 }
 
 // Pull the SEO block (meta title, description, slug) off the top; the article starts at the first main heading.
-const LABEL = /^(meta\s*title|meta\s*description|url\s*slug|slug|primary\s*keyword|secondary\s*keywords?|seo\s*metadata)\b[^:]*:?\s*(.*)$/i
+const LABEL = /^(meta\s*title|seo\s*title|title\s*tag|meta\s*description|url\s*slug|slug|primary\s*keyword|secondary\s*keywords?|seo\s*metadata)\b[^:]*:?\s*(.*)$/i
 
 function split(md: string): Parsed {
   const lines = md.split('\n'), plain = (l: string) => l.replace(/\*\*/g, '').replace(/^[-#\s]+/, '').trim()
@@ -135,7 +137,7 @@ function split(md: string): Parsed {
   for (let i = 0; i < lines.length && i < 60; i++) {
     const m = LABEL.exec(plain(lines[i]))
     if (!m) continue
-    const key = m[1].toLowerCase().replace(/\s+/g, ' ')
+    const key = m[1].toLowerCase().replace(/\s+/g, ' ').replace(/^(seo title|title tag)$/, 'meta title')
     let v = m[2].trim()
     if (!v) for (let j = i + 1; j < lines.length && j < i + 4; j++) if (plain(lines[j])) { if (!LABEL.test(plain(lines[j]))) v = plain(lines[j]); break }
     if (v && !meta[key]) meta[key] = v

@@ -48,7 +48,7 @@ export default async function PortalItem({ params, searchParams }: { params: Pro
           <article className="panel p-7">
             {mkView ? <MarketingView i={i} client={client} /> : i.kind === 'gbp' ? (
               <>
-                <p className="sm">Google Business post · {i.category || 'Update'} · Button: <b className="text-ink">{i.cta || '—'}</b>{i.publishDate && <> · Goes out {shortDay(i.publishDate)}</>}</p>
+                <p className="sm">GMB post · {i.category || 'Update'} · Button: <b className="text-ink">{i.cta || '—'}</b>{i.publishDate && <> · Goes out {shortDay(i.publishDate)}</>}</p>
                 <p className="mt-4 text-[17px] leading-relaxed whitespace-pre-line">{i.body || 'No copy yet.'}</p>
                 {i.linkedUrl && <p className="sm mt-4">Links to <Ext url={i.linkedUrl} /></p>}
               </>

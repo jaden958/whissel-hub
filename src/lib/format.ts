@@ -1,7 +1,7 @@
 // Labels, kinds and number formats shared by every page.
 export const KIND_LABEL: Record<string, string> = {
   blog: 'Blogs', location: 'Location pages', service: 'Service pages', experience: 'Experience pages', industry: 'Industry pages', benefit: 'Benefit pages',
-  product: 'Product pages', collection: 'Collection pages', rental: 'Rental pages', owner: 'Owner pages', area: 'Area pages', gbp: 'GBP posts',
+  product: 'Product pages', collection: 'Collection pages', rental: 'Rental pages', owner: 'Owner pages', area: 'Area pages', gbp: 'GMB posts',
   ad: 'Ads', landing: 'Landing pages', video: 'Videos', graphic: 'Graphics',
 }
 export const MKT_KINDS = ['ad', 'landing', 'video', 'graphic']

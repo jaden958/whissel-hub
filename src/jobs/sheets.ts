@@ -45,7 +45,7 @@ export function monthOf(s: string): [number, number | null] | null {
 }
 
 // what each column is for, from its header
-type Role = 'month' | 'status' | 'refresh' | 'index' | 'live' | 'keyword' | 'title' | 'category'
+type Role = 'month' | 'status' | 'refresh' | 'index' | 'live' | 'keyword' | 'title' | 'category' | 'backup'
 function roleOf(h: string): Role | null {
   const v = h.trim().toLowerCase()
   if (!v) return null
@@ -55,6 +55,7 @@ function roleOf(h: string): Role | null {
   if (/^month/.test(v)) return 'month'
   if (/live (url|link)/.test(v)) return 'live'
   if (/main page|^categor/.test(v)) return 'category'
+  if (/back.?up/.test(v)) return 'backup' // the doc link; newer rows often have the title only here
   if (/keyword|^cities$|^locations?$|^area$|^services?$|url structure|^topic$/.test(v)) return 'keyword'
   if (/sub-page|topic|title|blog post|content$|^content\b|^page content/.test(v) && !/back.?up/.test(v)) return 'title'
   return null
@@ -99,7 +100,9 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
   const monthCols = roles.flatMap((r, i) => (r === 'month' ? [i] : [])), lastByCol = new Map<number, Cell>()
   let lastCategory: Cell | undefined
   for (const r of body) {
-    const keyword = first(r, 'keyword'), titleCell = first(r, 'title'), statusCell = first(r, 'status')
+    const keyword = first(r, 'keyword'), statusCell = first(r, 'status'), backup = first(r, 'backup')
+    // newer rows often leave the title column empty and have the title (linked to the doc) only under "Back up Files"
+    const ownTitle = first(r, 'title'), titleCell = ownTitle ?? (keyword ? undefined : backup)
     const text = titleCell?.text || keyword?.text
     const hasMonth = monthCols.some((i) => r[i] && monthOf(r[i].text))
     // a gap row (no item, no month) ends the merged month and category above it
@@ -120,7 +123,7 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
     seen.set(base, n)
     out.push({
       kind, tab, key: `${norm(tab)}|${base}${n > 1 ? `|${n}` : ''}`, status, rawStatus, period: null, month: monthCell ? monthOf(monthCell.text) : null,
-      category: lastCategory?.text || null, keyword: keyword?.text || null, title: titleCell?.text || null, docUrl: titleCell?.link ?? keyword?.link ?? null, liveUrl,
+      category: lastCategory?.text || null, keyword: keyword?.text || null, title: titleCell?.text || backup?.text || null, docUrl: titleCell?.link ?? keyword?.link ?? backup?.link ?? null, liveUrl,
       indexStatus: indexOf(first(r, 'index')?.text ?? ''), refreshStatus: /optimi[sz]ed/i.test(refresh) ? 'Optimized' : /implemented/i.test(refresh) ? 'Implemented' : null,
     })
   }
@@ -139,6 +142,10 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
     else {
       const caps = dated.flatMap((i) => (LIVE.includes(out[i].status) ? [now + 1 - rel.get(i)!] : out[i].status !== 'planned' ? [now + 3 - rel.get(i)!] : []))
       shift = caps.length ? Math.floor(Math.min(...caps) / 12) * 12 : Math.ceil((now - 1 - rel.get(dated[0])!) / 12) * 12
+      // a few mistyped statuses (next month's drafts marked "Optimized") mustn't push a whole tab back a year:
+      // allow up to 5% of the started rows to break the rule
+      const allowed = Math.floor(caps.length * 0.05)
+      while (caps.length && caps.filter((c) => c < shift + 12).length <= allowed) shift += 12
     }
     for (const i of dated) { const v = rel.get(i)! + shift; out[i].period = iso(Math.floor(v / 12), v % 12) }
   }
