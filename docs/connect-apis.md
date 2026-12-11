@@ -19,7 +19,7 @@ The Google sign-in reads whatever the signed-in Google account can see. Use a sh
 
 ---
 
-## 1. Google Cloud project and sign-in (Search Console, GA4, Google Ads)
+## 1. Google Cloud project and sign-in (Search Console, GA4, Google Ads, Sheets import)
 
 1. Go to https://console.cloud.google.com and create a project, for example "Whissel Hub".
 2. **APIs & Services → Library**: turn on **Google Search Console API**, **Google Analytics Data API** and **Google Ads API**.
@@ -47,8 +47,10 @@ Workspace organizations block these keys by default (`iam.disableServiceAccountK
 You need a Google Ads **manager account (MCC)** with the client accounts linked under it, and the agency Google account
 from step 1 must have access to that manager account.
 
-1. **Developer token:** in the manager account, Admin (or Tools) → **API Center**. A new token starts at "Test" level and only
-   works on test accounts. Apply for **Basic access** (a short form; approval usually takes a few days). Put it in `GOOGLE_ADS_DEVELOPER_TOKEN`.
+1. **API access:** Google no longer uses developer tokens; access is set on the **Google Cloud project** from step 1.
+   Enable the **Google Ads API** there, then apply for **Explorer** or **Basic** access for the project (Google Cloud Console,
+   Google Ads API page). Until it is approved the pull fails with `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`.
+   `GOOGLE_ADS_DEVELOPER_TOKEN` is optional and only sent if set.
 2. `GOOGLE_ADS_LOGIN_CUSTOMER_ID` = the manager account's ID (digits, dashes are fine).
 
 The sign-in from step 1 already covers Google Ads.
@@ -97,7 +99,7 @@ If systemd can't find `pnpm`, put its full path (`which pnpm`) in `ExecStart`.
 
 - **403 "User does not have sufficient permission"** (Search Console / GA4): the agency Google account can't see that property.
 - **404 / "site not found"** (Search Console): the property name differs. Use `sc-domain:` for domain properties.
-- **"DEVELOPER_TOKEN_NOT_APPROVED"**: the developer token is still at Test level. Apply for Basic access.
+- **"CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"** (Google Ads): the Cloud project is only approved for test accounts. Apply for Explorer or Basic access in Google Cloud Console.
 - **"USER_PERMISSION_DENIED"** (Google Ads): the account isn't under the manager account, or `GOOGLE_ADS_LOGIN_CUSTOMER_ID` is missing.
 - **"invalid_grant"**: the Google refresh token was revoked (password change, access removed, or the consent screen isn't Internal). Run `pnpm google:token` again.
 - **403 "insufficient authentication scopes"**: a permission wasn't ticked at sign-in. Run `pnpm google:token` again and tick every box.

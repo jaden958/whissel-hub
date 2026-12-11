@@ -24,7 +24,7 @@ const SEO: Job[] = [
     run: (c, first) => syncGa4(c, daysArg ?? (first ? 480 : 35), recentMonths(first ? 13 : 2)) },
 ]
 const ADS: Job[] = [
-  { key: 'google', label: 'Google Ads', linked: (c) => c.googleAdsCustomer, ready: googleAdsReady, setup: 'Google Ads API access (developer token and Google sign-in)',
+  { key: 'google', label: 'Google Ads', linked: (c) => c.googleAdsCustomer, ready: googleAdsReady, setup: 'the Google sign-in',
     run: (c, first) => syncGoogleAds(c, daysArg ?? (first ? 400 : 35), recentMonths(first ? 13 : 2)) },
   { key: 'meta', label: 'Meta', linked: (c) => c.metaAdAccount, ready: metaReady, setup: 'the Meta access token',
     run: (c, first) => syncMeta(c, daysArg ?? (first ? 400 : 35), recentMonths(first ? 13 : 2)) },

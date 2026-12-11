@@ -12,7 +12,8 @@ if (!id || !secret) {
   console.error('Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET first (the OAuth client of type "Desktop app").')
   process.exit(1)
 }
-const SCOPES = ['https://www.googleapis.com/auth/webmasters.readonly', 'https://www.googleapis.com/auth/analytics.readonly', 'https://www.googleapis.com/auth/adwords']
+const SCOPES = ['https://www.googleapis.com/auth/webmasters.readonly', 'https://www.googleapis.com/auth/analytics.readonly', 'https://www.googleapis.com/auth/adwords',
+  'https://www.googleapis.com/auth/spreadsheets.readonly']
 const port = 8765, redirect = `http://127.0.0.1:${port}`, state = randomBytes(16).toString('hex')
 const url = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
   client_id: id, redirect_uri: redirect, response_type: 'code', scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', state,

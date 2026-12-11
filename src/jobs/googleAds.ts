@@ -1,12 +1,13 @@
 // Google Ads → ad_metrics_daily, ads_current and report_monthly 'google'.
-// Needs GOOGLE_ADS_DEVELOPER_TOKEN, the Google sign-in (see google.ts), and GOOGLE_ADS_LOGIN_CUSTOMER_ID (the manager account).
+// Needs the Google sign-in (see google.ts) with the Google Ads API enabled in its Cloud project, and GOOGLE_ADS_LOGIN_CUSTOMER_ID
+// (the manager account). GOOGLE_ADS_DEVELOPER_TOKEN is optional: Google no longer requires one, but it is still sent if set.
 import type { RunningAd } from '../db/schema'
 import { getJson, dayIn, monthRange, num, round, type Client } from './common'
 import { hasOAuth, oauthToken } from './google'
 import { saveDaily, saveRunning, saveReport } from './ads'
 
 const VERSION = () => process.env.GOOGLE_ADS_API_VERSION || 'v26'
-export const googleAdsReady = () => !!process.env.GOOGLE_ADS_DEVELOPER_TOKEN && hasOAuth()
+export const googleAdsReady = () => hasOAuth()
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- GAQL rows are loosely typed JSON */
 async function gaql(customer: string, query: string): Promise<any[]> {
@@ -14,7 +15,7 @@ async function gaql(customer: string, query: string): Promise<any[]> {
   const login = (e.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '').replace(/\D/g, '')
   const batches = await getJson<{ results?: any[] }[]>(`https://googleads.googleapis.com/${VERSION()}/customers/${customer}/googleAds:searchStream`, {
     method: 'POST', body: JSON.stringify({ query }),
-    headers: { authorization: `Bearer ${token}`, 'developer-token': e.GOOGLE_ADS_DEVELOPER_TOKEN!, 'content-type': 'application/json', ...(login ? { 'login-customer-id': login } : {}) },
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(e.GOOGLE_ADS_DEVELOPER_TOKEN ? { 'developer-token': e.GOOGLE_ADS_DEVELOPER_TOKEN } : {}), ...(login ? { 'login-customer-id': login } : {}) },
   })
   return batches.flatMap((b) => b.results ?? [])
 }
