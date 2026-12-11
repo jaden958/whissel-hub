@@ -4,6 +4,7 @@ import { db } from '@/db'
 import { contentItems } from '@/db/schema'
 import { getMe, isAdmin } from '@/lib/perm'
 import { seoClient } from '@/lib/seoData'
+import { newFromClientCount } from '@/lib/libraryData'
 import { typesFor, KIND_PATH } from '@/lib/seo'
 import { MKT_KINDS, shortUrl } from '@/lib/format'
 import { ClientLogo } from '@/components/ClientLogo'
@@ -15,7 +16,7 @@ export default async function MarketingClientLayout({ children, params }: { chil
   const { slug } = await params
   const [me, client] = await Promise.all([getMe(), seoClient(slug)])
   const base = `/marketing/clients/${slug}`, types = typesFor(client, 'marketing')
-  const counts = await db.select({ kind: contentItems.kind, n: count() }).from(contentItems).where(and(eq(contentItems.clientId, client.id), inArray(contentItems.kind, MKT_KINDS))).groupBy(contentItems.kind)
+  const [counts, newPhotos] = await Promise.all([db.select({ kind: contentItems.kind, n: count() }).from(contentItems).where(and(eq(contentItems.clientId, client.id), inArray(contentItems.kind, MKT_KINDS))).groupBy(contentItems.kind), newFromClientCount(client.id)])
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
@@ -35,6 +36,7 @@ export default async function MarketingClientLayout({ children, params }: { chil
         { href: `${base}/landing`, label: 'Landing pages' },
         ...(client.leadsEnabled ? [{ href: `${base}/leads`, label: 'Leads', also: [`${base}/leads`] }] : []),
         { href: `${base}/report`, label: 'Report' },
+        { href: `${base}/images`, label: <>Images{newPhotos ? <span className="pill pill-red ml-1.5 px-1.5 py-0" title="Client uploads not tagged yet">{newPhotos}</span> : null}</> },
         { href: `${base}/creative`, label: 'Creative', also: types.map((t) => `${base}/${KIND_PATH[t.kind]}`) },
       ]} />
       {!types.length && <p className="panel mb-4 text-muted">{client.name} has no marketing deliverables set. {isAdmin(me) && <Link href={`/agency/clients/${slug}/settings`} className="text-orange-soft">Choose them in Settings</Link>}</p>}

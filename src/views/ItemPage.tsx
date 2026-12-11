@@ -11,6 +11,8 @@ import { HUB_BASE, KIND_PATH, PLAN_OPEN, QA1, QA2, QA1_NAME, QA2_NAME, MQA, MQA_
 import { StatusPill, IndexPill, Stepper, Serp, Ext } from '@/components/seo'
 import { MarketingView } from '@/components/MarketingView'
 import { Markdown } from '@/components/Markdown'
+import { ItemImages } from '@/components/library/ItemImages'
+import { itemImages } from '@/lib/libraryData'
 import { ItemFields } from '@/components/ItemFields'
 import { Submit } from '@/components/Buttons'
 import { aiReady, itemText, lastAiReview, reviewHash } from '@/lib/aiReview'
@@ -26,7 +28,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
   if (!row) notFound()
   const { i, c } = row
   const hub = hubOf(i.kind), base = HUB_BASE[hub], mk = hub === 'marketing'
-  const [notes, log, qas, apps, list, itemTasks, metrics, people, undo, ai] = await Promise.all([
+  const [notes, log, qas, apps, list, itemTasks, metrics, people, undo, ai, imgs] = await Promise.all([
     db.select().from(comments).where(eq(comments.itemId, id)).orderBy(asc(comments.createdAt)),
     db.select().from(statusLog).where(eq(statusLog.itemId, id)).orderBy(asc(statusLog.id)),
     db.select().from(qaReviews).where(eq(qaReviews.itemId, id)).orderBy(asc(qaReviews.createdAt)),
@@ -37,11 +39,16 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
     db.select({ id: users.id, name: users.name, email: users.email }).from(users),
     canUndo(me, id, i.status),
     mk ? Promise.resolve(null) : lastAiReview(db, id),
+    itemImages(id, c.id),
   ])
   const who = (uid: string | null) => personName(people.find((p) => p.id === uid)) || 'Someone'
   const skipClient = mk ? c.marketingClientApproval === false : c.seoClientApproval === false, checklist = list[0]?.items ?? []
   const editing = sp.tab === 'edit', here = `${base}/items/${id}`
   const lastQa = qas.at(-1), lastApp = apps.at(-1)
+  // image warnings, on the Images panel and with the QA checklist (videos don't need a photo)
+  const missingAlt = imgs.filter((x) => !x.alt).length
+  const imgWarn = [i.kind !== 'video' && !imgs.length && 'No image yet', missingAlt && `${missingAlt} image${missingAlt === 1 ? '' : 's'} missing alt text`].filter(Boolean) as string[]
+  const imgNote = imgWarn.length ? <p className="note-warn m-0">{imgWarn.join(' · ')} (see <a href="#images">Images</a>)</p> : null
   const run = sp.run === 'qa' || (sp.run === 'final' && !mk) ? sp.run : null
   const runFields = run ? <><input type="hidden" name="run" value={run} /><input type="hidden" name="c" value={sp.c ?? ''} /><input type="hidden" name="m" value={sp.m ?? ''} /></> : null
 
@@ -66,6 +73,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
       <ActionBox title={MQA}>
         <form action={marketingQaAction.bind(null, id)} className="grid gap-3">
           {runFields}
+          {imgNote}
           <div className="grid gap-2">{checklist.map((x, n) => <label key={n} className="chk"><input type="checkbox" name="tick" value={n} />{x}</label>)}</div>
           <label>Notes<textarea name="comment" rows={3} placeholder="Required if you send it back" /></label>
           <div className="flex flex-wrap gap-2"><Submit name="decision" value="pass">{skipClient ? 'Approve' : 'Pass and send to client'}</Submit><Submit name="decision" value="fail" className="btn btn-danger">Send back</Submit></div>
@@ -78,6 +86,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
       <ActionBox title={QA1}>
         <form action={qaAction.bind(null, id)} className="grid gap-3">
           {runFields}
+          {imgNote}
           <div className="grid gap-2">{checklist.map((x, n) => <label key={n} className="chk"><input type="checkbox" name="tick" value={n} />{x}</label>)}</div>
           <label>Notes for the writer<textarea name="comment" rows={3} placeholder="Required if you send it back" /></label>
           <div className="flex flex-wrap gap-2"><Submit name="decision" value="pass">Pass to {QA2_NAME}</Submit><Submit name="decision" value="fail" className="btn btn-danger">Send back to writer</Submit></div>
@@ -160,24 +169,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
               )}
             </article>
           )}
-          {!editing && i.kind !== 'gbp' && !mk && (
-            <section className="panel" id="images">
-              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="m-0">Images{i.pageImages?.length ? <span className="sm ml-2 font-normal">{i.pageImages.length}</span> : null}</h2>
-                {i.pageImagesAt && <span className="sm">From the live page, {shortDay(i.pageImagesAt.toISOString().slice(0, 10))}</span>}
-              </div>
-              {i.pageImages?.length ? (
-                <div className="img-grid">
-                  {i.pageImages.map((im) => (
-                    <figure key={im.src}>
-                      <a href={im.src} target="_blank" rel="noopener noreferrer">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={im.src} alt={im.alt} loading="lazy" /></a>
-                      <figcaption>{im.featured && <span className="pill pill-orange mr-1">Featured</span>}{im.alt ? im.alt : <span className="pill pill-red">No alt text</span>}</figcaption>
-                    </figure>
-                  ))}
-                </div>
-              ) : <p className="sm m-0">{i.liveUrl ? (i.pageImagesAt ? 'No images on the live page.' : 'Not pulled from the live page yet.') : 'Pulled from the live page once it’s up.'}</p>}
-            </section>
-          )}
+          {!editing && <ItemImages itemId={id} clientId={c.id} images={imgs} />}
           {!editing && (!mk || i.kind === 'landing') && (i.metaTitle || i.metaDescription) && <section><div className="boxh">How it could look on Google</div><Serp site={c.website} slug={i.urlSlug} title={i.metaTitle} desc={i.metaDescription} /></section>}
           {!editing && PLAN_OPEN.includes(i.status) && (
             <details className="text-sm"><summary className="sm cursor-pointer">Delete this {typeOne(c, i.kind)}</summary>

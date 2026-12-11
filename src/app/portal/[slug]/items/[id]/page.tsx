@@ -7,6 +7,7 @@ import { portalPage, VISIBLE, CLIENT_LABEL } from '@/lib/portal'
 import { shortDay } from '@/lib/format'
 import { LIVE, monthLabel, itemName, typeLabel, when, words, pageKeyOf } from '@/lib/seo'
 import { Markdown } from '@/components/Markdown'
+import { PageImages } from '@/components/PageImages'
 import { MarketingView } from '@/components/MarketingView'
 import { Serp, Ext } from '@/components/seo'
 import { Submit } from '@/components/Buttons'
@@ -60,6 +61,7 @@ export default async function PortalItem({ params, searchParams }: { params: Pro
               </>
             )}
           </article>
+          {!mkView && i.kind !== 'gbp' && <PageImages images={i.pageImages} at={i.pageImagesAt} liveUrl={i.liveUrl} team={false} />}
           {!mkView && i.kind !== 'gbp' && (i.metaTitle || i.metaDescription) && <section><div className="boxh">How it could look on Google</div><Serp site={client.website} slug={i.urlSlug} title={i.metaTitle} desc={i.metaDescription} /></section>}
         </div>
         <aside className="grid gap-4">

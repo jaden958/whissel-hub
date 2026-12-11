@@ -4,6 +4,7 @@ import { db } from '@/db'
 import { contentItems, strategyComments } from '@/db/schema'
 import { getMe, isAdmin } from '@/lib/perm'
 import { seoClient } from '@/lib/seoData'
+import { newFromClientCount } from '@/lib/libraryData'
 import { seoTypes, KIND_PATH } from '@/lib/seo'
 import { SEO_KINDS, shortUrl } from '@/lib/format'
 import { ClientLogo } from '@/components/ClientLogo'
@@ -15,9 +16,10 @@ export default async function SeoClientLayout({ children, params }: { children: 
   const { slug } = await params
   const [me, client] = await Promise.all([getMe(), seoClient(slug)])
   const base = `/seo/clients/${slug}`, types = seoTypes(client)
-  const [counts, [open]] = await Promise.all([
+  const [counts, [open], newPhotos] = await Promise.all([
     db.select({ kind: contentItems.kind, n: count() }).from(contentItems).where(and(eq(contentItems.clientId, client.id), inArray(contentItems.kind, SEO_KINDS))).groupBy(contentItems.kind),
     db.select({ n: count() }).from(strategyComments).where(and(eq(strategyComments.clientId, client.id), eq(strategyComments.fromTeam, false), isNull(strategyComments.resolvedAt))),
+    newFromClientCount(client.id),
   ])
   const typePaths = types.map((t) => `${base}/${KIND_PATH[t.kind]}`)
   return (
@@ -40,6 +42,7 @@ export default async function SeoClientLayout({ children, params }: { children: 
         { href: base, label: 'Overview' },
         { href: `${base}/analytics`, label: 'Analytics' },
         { href: `${base}/deliverables`, label: 'Deliverables', also: typePaths },
+        { href: `${base}/images`, label: <>Images{newPhotos ? <span className="pill pill-red ml-1.5 px-1.5 py-0" title="Client uploads not tagged yet">{newPhotos}</span> : null}</> },
         { href: `${base}/strategy`, label: <>Strategy{open?.n ? <span className="pill pill-orange ml-1.5 px-1.5 py-0" title="Open client comments">{open.n}</span> : null}</> },
       ]} />
       {!types.length && <p className="panel mb-4 text-muted">{client.name} has no SEO deliverables set. {isAdmin(me) && <Link href={`/agency/clients/${slug}/settings`} className="text-orange-soft">Choose them in Settings</Link>}</p>}

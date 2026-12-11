@@ -183,6 +183,10 @@
 .article .article-img { @apply my-4; }
 .article .article-img img { @apply h-auto max-w-full rounded-lg border border-line; }
 .img-grid { @apply grid grid-cols-2 gap-3 sm:grid-cols-3; }
-.img-grid figure { @apply m-0 grid gap-1.5; }
-.img-grid img { @apply aspect-[4/3] w-full rounded-lg border border-line object-cover; }
+.img-grid figure { @apply m-0 min-w-0; }
+/* every picture the same 4:3 shape, cropped to fit, however big or tall the original is */
+.img-grid figure > a { @apply block aspect-[4/3] w-full overflow-hidden rounded-lg border border-line bg-panel-2; }
+.img-grid img { @apply block h-full w-full object-cover; }
+.img-grid figcaption { @apply mt-1.5; }
 .img-grid figcaption { @apply text-xs leading-snug text-muted; }
+.lib-grid { @apply lg:grid-cols-4; }

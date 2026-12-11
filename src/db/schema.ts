@@ -80,6 +80,8 @@ export const clients = pgTable('clients', {
   adsSyncedAt: timestamp('ads_synced_at', { withTimezone: true }),
   adsError: text('ads_error'),
   driveFolderId: text('drive_folder_id'),
+  photosSyncedAt: timestamp('photos_synced_at', { withTimezone: true }), // last Drive photo sync (src/lib/driveImages.ts)
+  photosSyncError: text('photos_sync_error'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -392,3 +394,49 @@ export const leads = pgTable('leads', {
   createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('leads_client_time').on(t.clientId, t.receivedAt), uniqueIndex('leads_external').on(t.clientId, t.externalId).where(sql`${t.externalId} is not null`)])
+
+// ───────────────────────────────────────────── each client's image library (files on disk under UPLOADS_DIR/library/<clientId>, see src/lib/library.ts)
+export const libraryImages = pgTable('library_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  fileName: text('file_name').notNull(), // <uuid>.webp (or .gif), in library/<clientId>/
+  previewName: text('preview_name').notNull(), // <uuid>-preview.jpg, about 600px
+  originalName: text('original_name'),
+  width: integer('width'),
+  height: integer('height'),
+  sizeBytes: integer('size_bytes'),
+  altText: text('alt_text'),
+  description: text('description'),
+  fromClient: boolean('from_client').notNull().default(false), // a client uploaded it in the portal
+  uploadedBy: text('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+  driveFileId: text('drive_file_id'),
+  driveName: text('drive_name'),
+  driveUrl: text('drive_url'),
+  archivedAt: timestamp('archived_at', { withTimezone: true }), // deleted (the file is kept)
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('library_images_client').on(t.clientId, t.createdAt),
+  uniqueIndex('library_images_drive').on(t.clientId, t.driveFileId).where(sql`${t.driveFileId} is not null`)])
+
+export const imageTags = pgTable('image_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+}, (t) => [uniqueIndex('image_tags_name').on(t.clientId, sql`lower(${t.name})`)])
+
+export const libraryImageTags = pgTable('library_image_tags', {
+  imageId: uuid('image_id').notNull().references(() => libraryImages.id, { onDelete: 'cascade' }),
+  tagId: uuid('tag_id').notNull().references(() => imageTags.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.imageId, t.tagId] }), index('library_image_tags_tag').on(t.tagId)])
+
+// the library photos a deliverable uses
+export const contentImages = pgTable('content_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  imageId: uuid('image_id').notNull().references(() => libraryImages.id, { onDelete: 'cascade' }),
+  altText: text('alt_text'), // alt text for this use
+  featured: boolean('featured').notNull().default(false),
+  sort: integer('sort').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('content_images_pair').on(t.itemId, t.imageId), index('content_images_image').on(t.imageId),
+  uniqueIndex('content_images_featured').on(t.itemId).where(sql`${t.featured}`)])
