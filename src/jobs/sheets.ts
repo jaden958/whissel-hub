@@ -7,6 +7,7 @@ import { getJson, dayIn, type Client } from './common'
 import { googleToken } from './google'
 
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
+const LIVE = ['published', 'optimized']
 const API = 'https://sheets.googleapis.com/v4/spreadsheets'
 
 // tab name → deliverable type. Checked in order; tabs that match nothing are skipped.
@@ -71,8 +72,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const iso = (y: number, m: number) => `${y}-${String(m + 1).padStart(2, '0')}-01`
 
 // One tab → deliverable rows. Month and category cells are often merged over a group of rows, so they carry down.
-// Months carry no year in most sheets, so years come from row order: the last dated row is the latest such month
-// no more than 3 months ahead, and each row above takes the year that puts it closest to the row below it.
+// Months carry no year in most sheets, so years come from row order (see the end of readTab).
 export function readTab(tab: string, kind: string, rows: any[]): Row[] {
   const grid = rows.map(cellsOf)
   const h = grid.slice(0, 8).findIndex((r) => r.filter((c) => roleOf(c.text)).length >= 3)
@@ -83,9 +83,12 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
   const first = (r: Cell[], role: Role) => r.find((c, i) => roles[i] === role && c.text)
   const out: (Row & { month: [number, number | null] | null })[] = []
   const seen = new Map<string, number>()
-  let lastMonth: Cell | undefined, lastCategory: Cell | undefined
+  // each month column carries down on its own; the leftmost one wins (it's usually the merged group label)
+  const monthCols = roles.flatMap((r, i) => (r === 'month' ? [i] : [])), lastByCol = new Map<number, Cell>()
+  let lastCategory: Cell | undefined
   for (const r of grid.slice(h + 1)) {
-    lastMonth = r.find((c, i) => roles[i] === 'month' && monthOf(c.text)) ?? lastMonth
+    for (const i of monthCols) if (r[i] && monthOf(r[i].text)) lastByCol.set(i, r[i])
+    const lastMonth = monthCols.map((i) => lastByCol.get(i)).find(Boolean)
     lastCategory = first(r, 'category') ?? lastCategory
     const keyword = first(r, 'keyword'), titleCell = first(r, 'title'), statusCell = first(r, 'status')
     const text = titleCell?.text || keyword?.text
@@ -106,19 +109,23 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
       indexStatus: indexOf(first(r, 'index')?.text ?? ''), refreshStatus: /optimi[sz]ed/i.test(refresh) ? 'Optimized' : /implemented/i.test(refresh) ? 'Implemented' : null,
     })
   }
-  // years: walk up from the bottom (dates counted in months since year 0)
-  const [ty, tm] = dayIn(0).split('-').map(Number)
-  const latest = ty * 12 + (tm - 1) + 3
-  let next: number | null = null
-  for (let i = out.length - 1; i >= 0; i--) {
-    const m = out[i].month
-    if (!m) continue
-    let at: number
-    if (m[1]) at = m[1] * 12 + m[0]
-    else if (next == null) at = Math.floor((latest - m[0]) / 12) * 12 + m[0]
-    else { at = Math.round((next - m[0]) / 12) * 12 + m[0]; if (at > latest) at -= 12 }
-    out[i].period = iso(Math.floor(at / 12), at % 12)
-    next = at
+  // years: lay the tab out in order (each row takes the year closest to the row above), then place that timeline as
+  // late as it can go while published work is no later than next month and other started work no more than 3 months
+  // ahead. A tab with only planned work starts with last month. A month written with its year fixes the timeline.
+  const [ty, tm] = dayIn(0).split('-').map(Number), now = ty * 12 + (tm - 1)
+  const dated = out.map((r, i) => (r.month ? i : -1)).filter((i) => i >= 0)
+  if (dated.length) {
+    const rel = new Map<number, number>()
+    let at = out[dated[0]].month![0]
+    for (const i of dated) { const m = out[i].month!; at = Math.round((at - m[0]) / 12) * 12 + m[0]; rel.set(i, at) }
+    const fixed = dated.find((i) => out[i].month![1])
+    let shift: number
+    if (fixed != null) shift = out[fixed].month![1]! * 12 + out[fixed].month![0] - rel.get(fixed)!
+    else {
+      const caps = dated.flatMap((i) => (LIVE.includes(out[i].status) ? [now + 1 - rel.get(i)!] : out[i].status !== 'planned' ? [now + 3 - rel.get(i)!] : []))
+      shift = caps.length ? Math.floor(Math.min(...caps) / 12) * 12 : Math.ceil((now - 1 - rel.get(dated[0])!) / 12) * 12
+    }
+    for (const i of dated) { const v = rel.get(i)! + shift; out[i].period = iso(Math.floor(v / 12), v % 12) }
   }
   return out.map(({ month: _m, ...r }) => r) // eslint-disable-line @typescript-eslint/no-unused-vars
 }
