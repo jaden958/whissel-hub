@@ -163,10 +163,12 @@ export const contentItems = pgTable('content_items', {
   indexStatus: text('index_status').notNull().default('unknown'),
   publishDate: date('publish_date'),
   publishedAt: timestamp('published_at', { withTimezone: true }),
+  importKey: text('import_key'), // where the Google Sheets import found it, so a re-run updates instead of duplicating
   createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index('content_items_client').on(t.clientId, t.status), index('content_items_status').on(t.status), index('content_items_period').on(t.clientId, t.period)])
+}, (t) => [index('content_items_client').on(t.clientId, t.status), index('content_items_status').on(t.status), index('content_items_period').on(t.clientId, t.period),
+  uniqueIndex('content_items_import').on(t.clientId, t.importKey).where(sql`${t.importKey} is not null`)])
 
 // what each QA reviewer ticks, per content type
 export const qaChecklists = pgTable('qa_checklists', {

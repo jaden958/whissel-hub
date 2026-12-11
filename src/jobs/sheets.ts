@@ -1,0 +1,169 @@
+// Google Sheets → content_items: brings in the SEO deliverables from each client's Progress Sheet.
+// The master sheet (SHEETS_MASTER_ID, Mark's Progress Sheets) lists every client with a link to their sheet on its
+// "Progress Sheet" tab. Each client sheet has one tab per deliverable type (Blog Posting, Location Pages, ...).
+// Never reads tabs that hold logins (Backlink Submission, Citation Builder, ...): only the deliverable tabs below.
+// GBP posts (the sideways GMB Calendar tabs) aren't read yet.
+import { getJson, dayIn, type Client } from './common'
+import { googleToken } from './google'
+
+const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
+const API = 'https://sheets.googleapis.com/v4/spreadsheets'
+
+// tab name → deliverable type. Checked in order; tabs that match nothing are skipped.
+const TABS: [RegExp, string][] = [
+  [/gmb|backlink|citation|bookmark|schema|technical|audit|docs?\b|kpi|speed|stacking|competitor|redirect|optimi[sz]ation suggestion|keywords from|faq|copy of|directories|password/i, ''],
+  [/blog/i, 'blog'], [/toronto|area/i, 'area'], [/owner|buyer/i, 'owner'], [/rental/i, 'rental'], [/experience/i, 'experience'],
+  [/benefit/i, 'benefit'], [/industr/i, 'industry'], [/collection/i, 'collection'], [/product/i, 'product'], [/location/i, 'location'], [/service/i, 'service'],
+]
+export const kindOfTab = (title: string) => TABS.find(([re]) => re.test(title))?.[1] ?? ''
+
+// the sheets' status words → the hub's statuses
+const STATUS: [RegExp, string][] = [
+  [/^to.?do$/i, 'planned'], [/need(s)? image/i, 'needs_image'], [/need(s)? adjust/i, 'changes_requested'], [/need(s)? review|internal review/i, 'internal_qa'],
+  [/final qa/i, 'final_qa'], [/client.?s? review|need(s)? approval/i, 'client_review'], [/^approved/i, 'approved'], [/schedul/i, 'scheduled'],
+  [/optimi[sz]ed/i, 'optimized'], [/implemented|posted|index|for optimi[sz]ation/i, 'published'],
+  [/need(s)? to create|keyword strategy|create content/i, 'planned'],
+]
+export const statusOf = (s: string) => STATUS.find(([re]) => re.test(s.trim()))?.[1]
+
+export function indexOf(s: string) {
+  const v = s.trim().toLowerCase()
+  if (!v || /^to.?do$/.test(v)) return 'unknown'
+  if (/quota/.test(v)) return 'quota_exceeded'
+  if (/request/.test(v)) return 'pending'
+  if (/not|noindex|404|redirect/.test(v)) return 'not_indexed'
+  if (/index/.test(v)) return 'indexed'
+  return 'unknown'
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+// "November", "Janurary", "Month 3 - November", "July - Month 2", "SEPT 2025" → [month 0-11, year or null]
+export function monthOf(s: string): [number, number | null] | null {
+  const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(20\d\d))?/i.exec(s)
+  return m ? [MONTHS.indexOf(m[1].toLowerCase()), m[2] ? Number(m[2]) : null] : null
+}
+
+// what each column is for, from its header
+type Role = 'month' | 'status' | 'refresh' | 'index' | 'live' | 'keyword' | 'title' | 'category'
+function roleOf(h: string): Role | null {
+  const v = h.trim().toLowerCase()
+  if (!v) return null
+  if (/refresh/.test(v)) return 'refresh'
+  if (/index/.test(v)) return 'index'
+  if (/status/.test(v)) return 'status'
+  if (/^month/.test(v)) return 'month'
+  if (/live (url|link)/.test(v)) return 'live'
+  if (/main page|^categor/.test(v)) return 'category'
+  if (/keyword|^cities$|^locations?$|^area$|^services?$|url structure|^topic$/.test(v)) return 'keyword'
+  if (/sub-page|topic|title|blog post|content$|^content\b|^page content/.test(v) && !/back.?up/.test(v)) return 'title'
+  return null
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- Sheets grid JSON is loosely typed */
+type Cell = { text: string; link?: string }
+export type Row = { kind: string; tab: string; key: string; status: string; rawStatus: string; period: string | null; category: string | null; keyword: string | null; title: string | null
+  docUrl: string | null; liveUrl: string | null; indexStatus: string; refreshStatus: string | null }
+
+const linkOf = (v: any): string | undefined =>
+  v?.hyperlink ?? v?.textFormatRuns?.find((r: any) => r.format?.link?.uri)?.format.link.uri ?? v?.chipRuns?.find((c: any) => c.chip?.richLinkProperties?.uri)?.chip.richLinkProperties.uri
+const cellsOf = (row: any): Cell[] => (row?.values ?? []).map((v: any) => ({ text: String(v?.formattedValue ?? '').trim(), link: linkOf(v) }))
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const iso = (y: number, m: number) => `${y}-${String(m + 1).padStart(2, '0')}-01`
+
+// One tab → deliverable rows. Month and category cells are often merged over a group of rows, so they carry down.
+// Months carry no year in most sheets, so years come from row order: the last dated row is the latest such month
+// no more than 3 months ahead, and each row above takes the year that puts it closest to the row below it.
+export function readTab(tab: string, kind: string, rows: any[]): Row[] {
+  const grid = rows.map(cellsOf)
+  const h = grid.slice(0, 8).findIndex((r) => r.filter((c) => roleOf(c.text)).length >= 3)
+  if (h < 0) return []
+  const roles = grid[h].map((c) => roleOf(c.text))
+  // with no keyword or title column, "Main Page" is the page itself, not a group heading
+  if (!roles.some((r) => r === 'keyword' || r === 'title')) roles.forEach((r, i) => { if (r === 'category') roles[i] = 'keyword' })
+  const first = (r: Cell[], role: Role) => r.find((c, i) => roles[i] === role && c.text)
+  const out: (Row & { month: [number, number | null] | null })[] = []
+  const seen = new Map<string, number>()
+  let lastMonth: Cell | undefined, lastCategory: Cell | undefined
+  for (const r of grid.slice(h + 1)) {
+    lastMonth = r.find((c, i) => roles[i] === 'month' && monthOf(c.text)) ?? lastMonth
+    lastCategory = first(r, 'category') ?? lastCategory
+    const keyword = first(r, 'keyword'), titleCell = first(r, 'title'), statusCell = first(r, 'status')
+    const text = titleCell?.text || keyword?.text
+    if (!text || /^(month|post)\s*#?\d+$/i.test(text)) continue // blank template row or a section heading
+    const rawStatus = statusCell?.text ?? ''
+    let status = statusOf(rawStatus) ?? (rawStatus ? 'planned' : first(r, 'live')?.text ? 'published' : 'planned')
+    const live = r.find((c, i) => roles[i] === 'live' && (c.link || /^(https?:\/\/|[\w-]+\.\w{2,}\/)/i.test(c.text)))
+    const liveUrl = live ? (live.link ?? (live.text.startsWith('http') ? live.text : `https://${live.text}`)) : null
+    if (status === 'published' && !liveUrl && /^to.?do$/i.test(rawStatus)) status = 'planned'
+    const refresh = first(r, 'refresh')?.text ?? ''
+    const monthCell = lastMonth
+    const base = `${kind}|${norm(keyword?.text ?? '')}|${norm(titleCell?.text ?? '')}|${norm(monthCell?.text ?? '')}`
+    const n = (seen.get(base) ?? 0) + 1
+    seen.set(base, n)
+    out.push({
+      kind, tab, key: `${norm(tab)}|${base}${n > 1 ? `|${n}` : ''}`, status, rawStatus, period: null, month: monthCell ? monthOf(monthCell.text) : null,
+      category: lastCategory?.text || null, keyword: keyword?.text || null, title: titleCell?.text || null, docUrl: titleCell?.link ?? keyword?.link ?? null, liveUrl,
+      indexStatus: indexOf(first(r, 'index')?.text ?? ''), refreshStatus: /optimi[sz]ed/i.test(refresh) ? 'Optimized' : /implemented/i.test(refresh) ? 'Implemented' : null,
+    })
+  }
+  // years: walk up from the bottom (dates counted in months since year 0)
+  const [ty, tm] = dayIn(0).split('-').map(Number)
+  const latest = ty * 12 + (tm - 1) + 3
+  let next: number | null = null
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i].month
+    if (!m) continue
+    let at: number
+    if (m[1]) at = m[1] * 12 + m[0]
+    else if (next == null) at = Math.floor((latest - m[0]) / 12) * 12 + m[0]
+    else { at = Math.round((next - m[0]) / 12) * 12 + m[0]; if (at > latest) at -= 12 }
+    out[i].period = iso(Math.floor(at / 12), at % 12)
+    next = at
+  }
+  return out.map(({ month: _m, ...r }) => r) // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+async function grid(id: string, ranges: string[], token: string) {
+  const q = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join('&')
+  const fields = 'sheets(properties(title),data(rowData(values(formattedValue,hyperlink,textFormatRuns(format(link(uri))),chipRuns(chip(richLinkProperties(uri)))))))'
+  return getJson<{ sheets: { properties: { title: string }; data?: { rowData?: any[] }[] }[] }>(
+    `${API}/${id}?includeGridData=true&fields=${encodeURIComponent(fields)}&${q}`, { headers: { authorization: `Bearer ${token}` } })
+}
+
+// client name as written in the master sheet → its Progress Sheet id
+export async function clientSheets(): Promise<{ name: string; id: string }[]> {
+  const master = process.env.SHEETS_MASTER_ID
+  if (!master) throw new Error('SHEETS_MASTER_ID isn’t set in .env')
+  const token = await googleToken(SCOPE)
+  const g = await grid(master, [`'Progress Sheet'!A1:C200`], token)
+  const out: { name: string; id: string }[] = []
+  for (const row of g.sheets[0]?.data?.[0]?.rowData ?? []) {
+    const [name, link] = cellsOf(row)
+    const id = /spreadsheets\/d\/([\w-]+)/.exec(link?.link ?? link?.text ?? '')?.[1]
+    if (name?.text && id && id !== master) out.push({ name: name.text, id })
+  }
+  return out
+}
+
+export async function readClientSheet(id: string) {
+  const token = await googleToken(SCOPE)
+  const meta = await getJson<{ properties: { title: string }; sheets: { properties: { title: string } }[] }>(
+    `${API}/${id}?fields=properties.title,sheets.properties.title`, { headers: { authorization: `Bearer ${token}` } })
+  const tabs = meta.sheets.map((s) => s.properties.title).filter((t) => kindOfTab(t))
+  const skipped = meta.sheets.map((s) => s.properties.title).filter((t) => !kindOfTab(t))
+  if (!tabs.length) return { title: meta.properties.title, rows: [] as Row[], skipped }
+  const g = await grid(id, tabs.map((t) => `'${t.replace(/'/g, "''")}'!A1:Z500`), token)
+  const rows = g.sheets.flatMap((s) => readTab(s.properties.title, kindOfTab(s.properties.title), s.data?.[0]?.rowData ?? []))
+  return { title: meta.properties.title, rows, skipped }
+}
+
+// "Axis Theraphy" → Axis Therapy & Performance: the first 6 letters must match exactly one hub client
+export function matchClient(name: string, list: Client[]): Client | undefined {
+  const k = (s: string) => s.toLowerCase().replace(/\b(ws|the)\b/g, '').replace(/[^a-z0-9]/g, '')
+  const want = k(name)
+  if (!want) return undefined
+  const exact = list.filter((c) => k(c.name) === want)
+  if (exact.length === 1) return exact[0]
+  const p = want.slice(0, 6), hits = list.filter((c) => k(c.name).startsWith(p))
+  return hits.length === 1 ? hits[0] : undefined
+}

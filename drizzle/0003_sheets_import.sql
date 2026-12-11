@@ -1,0 +1,2 @@
+ALTER TABLE "content_items" ADD COLUMN "import_key" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "content_items_import" ON "content_items" USING btree ("client_id","import_key") WHERE "content_items"."import_key" is not null;
