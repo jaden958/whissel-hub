@@ -15,17 +15,17 @@ export const Ext = ({ url, text }: { url: string | null | undefined; text?: stri
 }
 
 // delivery bar: orange = live, light orange = in QA or approved, grey = draft, dark = not started
-export function DeliveryBar({ live, qa, draft, target, thin }: { live: number; qa: number; draft: number; target: number; thin?: boolean }) {
-  const max = Math.max(target, live + qa + draft, 1), w = (n: number) => `${(n / max) * 100}%`
+export function DeliveryBar({ live, sched, review, draft, target, thin }: { live: number; sched: number; review: number; draft: number; target: number; thin?: boolean }) {
+  const max = Math.max(target, live + sched + review + draft, 1), w = (n: number) => `${(n / max) * 100}%`
   return (
-    <div className={`dbar ${thin ? 'h-1.5' : 'h-2.5'}`} role="img" aria-label={`${live} live, ${qa} in QA, ${draft} in draft, target ${target}`}>
-      <i className="s-live" style={{ width: w(live) }} /><i className="s-qa" style={{ width: w(qa) }} /><i className="s-draft" style={{ width: w(draft) }} />
+    <div className={`dbar ${thin ? 'h-1.5' : 'h-2.5'}`} role="img" aria-label={`${live} live, ${sched} scheduled, ${review} in review, ${draft} in draft, target ${target}`}>
+      <i className="s-live" style={{ width: w(live) }} /><i className="s-sched" style={{ width: w(sched) }} /><i className="s-review" style={{ width: w(review) }} /><i className="s-draft" style={{ width: w(draft) }} />
     </div>
   )
 }
 export const BarLegend = () => (
   <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
-    {[['s-live', 'Live'], ['s-qa', 'In QA or approved'], ['s-draft', 'Draft'], ['bg-panel-2', 'Not started']].map(([c, l]) => <span key={l} className="flex items-center gap-1.5"><i className={`inline-block size-2.5 rounded-sm ${c}`} />{l}</span>)}
+    {[['s-live', 'Live'], ['s-sched', 'Approved or scheduled'], ['s-review', 'In review'], ['s-draft', 'Draft'], ['bg-panel-2', 'Not started']].map(([c, l]) => <span key={l} className="flex items-center gap-1.5"><i className={`inline-block size-2.5 rounded-sm ${c}`} />{l}</span>)}
   </div>
 )
 

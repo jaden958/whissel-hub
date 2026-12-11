@@ -5,7 +5,7 @@ import { tasks } from '@/db/schema'
 import { seoClient, clientItems, team } from '@/lib/seoData'
 import { performance } from '@/lib/data'
 import { compact, pct } from '@/lib/format'
-import { DRAFT, INQA, LIVE, TEAM_STAGES, seoTypes, thisMonth, toPeriod, itemName, monthLabel, typeOne, cap, personName } from '@/lib/seo'
+import { DRAFT, LIVE, REVIEW, SCHEDULED, TEAM_STAGES, seoTypes, thisMonth, toPeriod, itemName, monthLabel, typeOne, cap, personName } from '@/lib/seo'
 import { Change } from '@/components/Stat'
 import { DeliveryBar, BarLegend, MonthStep, monthQuery, StatusPill, IndexPill, Ext } from '@/components/seo'
 import { DueChip } from '@/components/Due'
@@ -39,7 +39,7 @@ export default async function SeoOverview({ params, searchParams }: { params: Pr
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0">Delivery</h2><MonthStep month={m} href={(x) => `${base}${monthQuery(x)}`} /></div>
             <div className="grid gap-4">
               {seoTypes(client).map((t) => { const rs = inMonth.filter((i) => i.kind === t.kind), c = (l: string[]) => rs.filter((i) => l.includes(i.status)).length
-                return <div key={t.kind}><div className="mb-1.5 flex justify-between text-sm"><span>{t.label}</span><span className="text-muted"><b className="text-ink">{c(LIVE)}</b> of {t.target} live</span></div><DeliveryBar live={c(LIVE)} qa={c(INQA)} draft={c(DRAFT)} target={t.target} /></div> })}
+                return <div key={t.kind}><div className="mb-1.5 flex justify-between text-sm"><span>{t.label}</span><span className="text-muted"><b className="text-ink">{c(LIVE)}</b> of {t.target} live</span></div><DeliveryBar live={c(LIVE)} sched={c(SCHEDULED)} review={c(REVIEW)} draft={c(DRAFT)} target={t.target} /></div> })}
             </div>
             <BarLegend />
           </section>

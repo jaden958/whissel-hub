@@ -71,7 +71,7 @@ async function fetchDoc(id: string, tries = 4): Promise<any> {
 
 // ---- Google Doc → Markdown ----
 
-const flatTabs = (tabs: any[] = []): any[] => tabs.flatMap((t) => [t, ...flatTabs(t.childTabs)])
+export const flatTabs = (tabs: any[] = []): any[] => tabs.flatMap((t) => [t, ...flatTabs(t.childTabs)])
 
 export function parseDoc(doc: any): Parsed {
   const tabs = flatTabs(doc.tabs).map((t) => ({ title: String(t.tabProperties?.title ?? ''), md: toMarkdown(t.documentTab) }))
@@ -80,7 +80,7 @@ export function parseDoc(doc: any): Parsed {
   return tab ? split(tab.md) : { content: null, metaTitle: null, metaDescription: null, urlSlug: null }
 }
 
-function toMarkdown(tab: any): string {
+export function toMarkdown(tab: any): string {
   if (!tab?.body?.content) return ''
   const lists = tab.lists ?? {}
   const block = (els: any[]): string[] => els.flatMap((el) => {

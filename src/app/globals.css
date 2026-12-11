@@ -97,7 +97,8 @@
   .dbar { @apply flex overflow-hidden rounded-full bg-panel-2; }
   .dbar > i { @apply block h-full; }
   .s-live { background: var(--color-orange); }
-  .s-qa { background: #f7a86f; }
+  .s-sched { background: #f7a86f; } /* approved or scheduled: light orange */
+  .s-review { background: #ffffff; } /* in review: white */
   .s-draft { background: #6b6b6b; }
 
   /* ← month → */
@@ -130,7 +131,12 @@
   .article code { @apply rounded bg-panel-2 px-1.5 py-0.5 text-[14px]; }
   .article hr { @apply my-6 border-line; }
   .article table { @apply my-4 w-full border-collapse text-sm; }
-  .article th, .article td { @apply border border-line px-3 py-2 text-left; }
+  .article th, .article td { @apply border border-line px-3 py-2 text-left align-top; min-width: 7rem; }
+  .article { overflow-wrap: anywhere; } /* long links and keywords wrap instead of running over the next column */
+  .article > div:has(> table) { @apply max-w-full; }
+  /* strategy pages: orange headings */
+  .article-strategy h2, .article-strategy h3, .article-strategy h4, .article-strategy h5 { color: var(--color-orange); }
+  .article-strategy th { @apply bg-panel-2 text-orange-soft; }
 
   /* month calendar */
   .cal { @apply grid grid-cols-7 gap-1.5; }

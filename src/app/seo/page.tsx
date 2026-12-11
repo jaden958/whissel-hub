@@ -5,7 +5,7 @@ import { contentItems } from '@/db/schema'
 import { seoClients } from '@/lib/seoData'
 import { performance } from '@/lib/data'
 import { compact, pct, shortUrl, SEO_KINDS } from '@/lib/format'
-import { DRAFT, INQA, LIVE, seoTypes, thisMonth, toPeriod, mParam } from '@/lib/seo'
+import { DRAFT, LIVE, REVIEW, SCHEDULED, seoTypes, thisMonth, toPeriod, mParam } from '@/lib/seo'
 import { PageHead } from '@/components/PageHead'
 import { ClientLogo } from '@/components/ClientLogo'
 import { Change } from '@/components/Stat'
@@ -43,13 +43,13 @@ export default async function SeoClients({ searchParams }: { searchParams: Promi
           {clients.map((c) => {
             const mine = items.filter((i) => i.clientId === c.id)
             const types = seoTypes(c).map((t) => { const rs = mine.filter((i) => i.kind === t.kind), n = (l: string[]) => rs.filter((i) => l.includes(i.status)).length
-              return { ...t, live: n(LIVE), qa: n(INQA), draft: n(DRAFT) } })
-            const sum = (f: 'live' | 'qa' | 'draft' | 'target') => types.reduce((a, t) => a + t[f], 0)
-            const target = sum('target'), live = sum('live'), qa = sum('qa'), draft = sum('draft')
+              return { ...t, live: n(LIVE), sched: n(SCHEDULED), review: n(REVIEW), draft: n(DRAFT) } })
+            const sum = (f: 'live' | 'sched' | 'review' | 'draft' | 'target') => types.reduce((a, t) => a + t[f], 0)
+            const target = sum('target'), live = sum('live'), sched = sum('sched'), review = sum('review'), draft = sum('draft')
             const st = (s: string) => mine.filter((i) => i.status === s).length, mark = st('internal_qa'), jaden = st('final_qa')
             const P = perf?.seo.get(c.id), href = `/seo/clients/${c.slug}`
             const qaHref = (stage: string) => `/seo/qa?stage=${stage}&c=${c.slug}&m=${mParam(m)}`
-            const pills: [string, number, string, string?][] = [['Not started', Math.max(0, target - live - qa - draft), 'bg-panel-2'], ['Draft', draft, 's-draft'], ['Mark', mark, 's-qa', qaHref('qa')], ['Jaden', jaden, 's-qa', qaHref('final')], ['Client', st('client_review'), 's-qa'], ['Live', live, 's-live']]
+            const pills: [string, number, string, string?][] = [['Not started', Math.max(0, target - live - sched - review - draft), 'bg-panel-2'], ['Draft', draft, 's-draft'], ['Mark', mark, 's-review', qaHref('qa')], ['Jaden', jaden, 's-review', qaHref('final')], ['Client', st('client_review'), 's-review'], ['Scheduled', sched, 's-sched'], ['Live', live, 's-live']]
             return (
               <article key={c.id} className="panel relative grid content-start gap-4 hover:ring-1 hover:ring-orange">
                 <header className="flex items-center gap-3">
@@ -59,12 +59,12 @@ export default async function SeoClients({ searchParams }: { searchParams: Promi
                 </header>
                 <div>
                   <div className="mb-1.5 flex justify-between text-sm"><span className="text-[11px] font-bold uppercase tracking-[.08em] text-muted">Delivered</span><span><b>{live}</b><span className="text-muted"> / {target} live</span></span></div>
-                  <DeliveryBar live={live} qa={qa} draft={draft} target={target} />
+                  <DeliveryBar live={live} sched={sched} review={review} draft={draft} target={target} />
                 </div>
                 <ul className="grid gap-2">
-                  {types.map((t) => <li key={t.kind} className="grid grid-cols-[120px_1fr_44px] items-center gap-3 text-[13px]"><span className="truncate text-muted">{t.label}</span><DeliveryBar thin live={t.live} qa={t.qa} draft={t.draft} target={t.target} /><span className="text-right tabular-nums"><b>{t.live}</b><span className="text-muted">/{t.target || '–'}</span></span></li>)}
+                  {types.map((t) => <li key={t.kind} className="grid grid-cols-[120px_1fr_44px] items-center gap-3 text-[13px]"><span className="truncate text-muted">{t.label}</span><DeliveryBar thin live={t.live} sched={t.sched} review={t.review} draft={t.draft} target={t.target} /><span className="text-right tabular-nums"><b>{t.live}</b><span className="text-muted">/{t.target || '–'}</span></span></li>)}
                 </ul>
-                <footer className="grid grid-cols-6 gap-1 border-t border-line pt-3">
+                <footer className="grid grid-cols-7 gap-1 border-t border-line pt-3">
                   {pills.map(([l, n, cls, link]) => { const inner = <><span className="flex items-center gap-1"><i className={`inline-block size-2 rounded-sm ${cls}`} /><b>{n}</b></span><span className="truncate text-[10.5px] text-muted">{l}</span></>
                     return link && n ? <Link key={l} href={link} className="relative z-10 grid rounded-md px-1 py-0.5 no-underline hover:bg-panel-2">{inner}</Link> : <div key={l} className="grid px-1 py-0.5">{inner}</div> })}
                 </footer>

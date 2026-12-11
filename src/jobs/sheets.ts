@@ -20,9 +20,10 @@ export const kindOfTab = (title: string) => TABS.find(([re]) => re.test(title))?
 
 // the sheets' status words → the hub's statuses
 const STATUS: [RegExp, string][] = [
-  [/^to.?do$/i, 'planned'], [/need(s)? image/i, 'needs_image'], [/need(s)? adjust/i, 'changes_requested'], [/need(s)? review|internal review/i, 'internal_qa'],
-  [/final qa/i, 'final_qa'], [/client.?s? review|need(s)? approval/i, 'client_review'], [/^approved/i, 'approved'], [/schedul/i, 'scheduled'],
-  [/optimi[sz]ed/i, 'optimized'], [/implemented|posted|index|for optimi[sz]ation/i, 'published'],
+  [/^to.?do$/i, 'planned'], [/need(s)? image|insert image/i, 'needs_image'], [/need(s)? adjust/i, 'changes_requested'], [/need(s)? review|internal review/i, 'internal_qa'],
+  [/final qa/i, 'final_qa'], [/client.?s? (review|approval)|need(s)? approval/i, 'client_review'], [/^approved?\b/i, 'approved'], [/schedul/i, 'scheduled'],
+  // "For Optimization" isn't implemented yet: still a draft
+  [/for optimi[sz]ation/i, 'drafting'], [/optimi[sz]ed/i, 'optimized'], [/implemented|posted|index/i, 'published'],
   [/need(s)? to create|keyword strategy|create content/i, 'planned'],
 ]
 export const statusOf = (s: string) => STATUS.find(([re]) => re.test(s.trim()))?.[1]
@@ -49,11 +50,11 @@ type Role = 'month' | 'status' | 'refresh' | 'index' | 'live' | 'keyword' | 'tit
 function roleOf(h: string): Role | null {
   const v = h.trim().toLowerCase()
   if (!v) return null
+  if (/live (url|link)/.test(v)) return 'live' // "Refreshed Live URL" too: the original Live URL column comes first
   if (/refresh/.test(v)) return 'refresh'
   if (/index/.test(v)) return 'index'
   if (/status/.test(v)) return 'status'
   if (/^month/.test(v)) return 'month'
-  if (/live (url|link)/.test(v)) return 'live'
   if (/main page|^categor/.test(v)) return 'category'
   if (/back[\s-]*up/.test(v)) return 'backup' // the doc link; newer rows often have the title only here
   if (/keyword|^cities$|^locations?$|^area$|^services?$|url structure|^topic$/.test(v)) return 'keyword'
@@ -90,6 +91,11 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
     const i = [...Array(width).keys()].find((i) => free(i) && countIn(i, (t) => /^\s*(month\s*\d+\s*)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(t)) >= 3)
     if (i != null) roles[i] = 'month'
   }
+  if (!roles.includes('status')) {
+    // a status column headed only "Blog" or left blank: the free column whose cells read like statuses
+    const i = [...Array(width).keys()].find((i) => free(i) && countIn(i, (t) => !!statusOf(t) && t.length < 30) >= 3)
+    if (i != null) roles[i] = 'status'
+  }
   if (!roles.some((r) => r === 'keyword' || r === 'title')) {
     const best = [...Array(width).keys()].filter(free).map((i) => [i, countIn(i, (t) => t.length >= 12 && !/^https?:|^(true|false)$/i.test(t))]).sort((a, b) => b[1] - a[1])[0]
     if (best && best[1] >= 3) roles[best[0]] = 'title'
@@ -113,10 +119,14 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
     lastCategory = first(r, 'category') ?? lastCategory
     if (!text || /^(month|post)\s*#?\d+$/i.test(text)) continue // a month heading on its own row, or a section heading
     const rawStatus = statusCell?.text ?? ''
-    let status = statusOf(rawStatus) ?? (rawStatus ? 'planned' : first(r, 'live')?.text ? 'published' : 'planned')
     const live = r.find((c, i) => roles[i] === 'live' && (c.link || /^(https?:\/\/|[\w-]+\.\w{2,}\/)/i.test(c.text)))
     const liveUrl = live ? (live.link ?? (live.text.startsWith('http') ? live.text : `https://${live.text}`)) : null
+    // no status: a live link means it's up, a linked doc means it's being written, otherwise it's a planned topic
+    const hasDoc = !!(first(r, 'title')?.link ?? keyword?.link ?? backup?.link)
+    let status = statusOf(rawStatus) ?? (rawStatus ? 'planned' : liveUrl ? 'published' : hasDoc ? 'drafting' : 'planned')
     if (status === 'published' && !liveUrl && /^to.?do$/i.test(rawStatus)) status = 'planned'
+    // "Done Optimized" or "Optimized" with nothing live: the content is written and optimized, not posted
+    if (LIVE.includes(status) && !liveUrl && /\bdone\b|optimi[sz]ed/i.test(rawStatus)) status = 'drafting'
     const refresh = first(r, 'refresh')?.text ?? ''
     const monthCell = lastMonth
     const base = `${kind}|${norm(keyword?.text ?? '')}|${norm(titleCell?.text ?? '')}` // not the month: a moved month updates, not duplicates
@@ -162,14 +172,15 @@ function placeYears(out: { month: [number, number | null] | null; status: string
 //   Type | Content/Title | Image | CTA | Blog/Services URL | GMB Post Link | Status | Month (a month name per post)
 // Months come from the post's "Month" row, else the block heading; headings with no month name ("Month 1") count
 // from `start`, the client's first month in their other tabs. With no Status row: a post link means posted,
-// "Scheduled …" means scheduled, and the rest is posted if its month is over, otherwise planned.
+// A post link means posted, whatever the Status row says (the team adds the link once it's up). Without a link the
+// Status row is used as written; with no Status row, "Scheduled …" means scheduled and any other post is a draft.
 const GMB_ROWS: [RegExp, string][] = [
   [/^type/, 'type'], [/content|title|caption|copy/, 'text'], [/^cta|call to action|button/, 'cta'], [/post link|gmb link|live/, 'link'],
   [/url|link/, 'url'], [/^status/, 'status'], [/^month$|^date|^posted on/, 'month'],
 ]
 export function readGmb(tab: string, rows: any[], start: string | null): Row[] {
   const grid = rows.map(cellsOf)
-  type Post = Row & { month: [number, number | null] | null; open: boolean; seq: number }
+  type Post = Row & { month: [number, number | null] | null; seq: number }
   const out: Post[] = []
   const seen = new Map<string, number>()
   let block: { label: string; month: [number, number | null] | null; seq: number; cells: Map<string, Cell[]> } | null = null
@@ -186,11 +197,13 @@ export function readGmb(tab: string, rows: any[], start: string | null): Row[] {
       const at = (k: string) => block!.cells.get(k)?.[c]
       const link = at('link'), url = at('url'), rawStatus = at('status')?.text ?? ''
       const linkUrl = link?.link ?? (/^https?:\/\//.test(link?.text ?? '') ? link!.text : null)
-      const status = statusOf(rawStatus) ?? (linkUrl ? 'published' : /schedul/i.test(link?.text ?? '') ? 'scheduled' : '')
+      // the team adds the post link once it's up, so a link means posted even when the Status row wasn't updated
+      const said = statusOf(rawStatus)
+      const status = linkUrl ? (said && LIVE.includes(said) ? said : 'published') : said ?? (/schedul/i.test(link?.text ?? '') ? 'scheduled' : '')
       const month = monthOf(at('month')?.text ?? '') ?? block.month
       const first = body.split(/\n/)[0].trim()
       out.push({
-        kind: 'gbp', tab, key: `${norm(tab)}|gbp|${norm(base)}${n > 1 ? `|${n}` : ''}|${c}`, status: status || 'planned', rawStatus, period: null, month, open: !status, seq: block.seq,
+        kind: 'gbp', tab, key: `${norm(tab)}|gbp|${norm(base)}${n > 1 ? `|${n}` : ''}|${c}`, status: status || 'drafting', rawStatus, period: null, month, seq: block.seq,
         category: at('type')?.text || null, keyword: null, title: first.length > 150 ? `${first.slice(0, 147)}…` : first, docUrl: text[c]?.link ?? null,
         liveUrl: linkUrl, indexStatus: 'unknown', refreshStatus: null, cta: at('cta')?.text || null,
         linkedUrl: url?.link ?? (/^https?:\/\//.test(url?.text ?? '') ? url!.text : null), slot: c <= 4 ? c : null, body,
@@ -201,18 +214,25 @@ export function readGmb(tab: string, rows: any[], start: string | null): Row[] {
     const head = r[0]?.text ?? '', rest = r.slice(1).some((c) => c.text)
     if (/^\s*month\s*\d+/i.test(head) || (!rest && monthOf(head) && head.length < 30)) { flush(); block = { label: head, month: monthOf(head), seq: ++seq, cells: new Map() }; continue }
     if (!block || /^\s*year\s*\d+/i.test(head)) continue
-    const role = GMB_ROWS.find(([re]) => re.test(head.trim().toLowerCase()))?.[1]
+    let role = GMB_ROWS.find(([re]) => re.test(head.trim().toLowerCase()))?.[1]
+    // no label at all (some tabs put the post text straight under "Post #1 … #4")
+    if (!role && !head.trim() && r.slice(1).filter((c) => c.text.length >= 12 && !/^post\s*#?\d+$/i.test(c.text) && !/^https?:/.test(c.text)).length >= 2) role = 'text'
     if (role && !block.cells.has(role)) block.cells.set(role, r)
   }
   flush()
-  if (out.some((p) => p.month)) placeYears(out)
+  // blocks headed only "Month 7" between named ones: count from the nearest named block
+  const named = out.filter((p) => p.month)
+  for (const p of out) if (!p.month && named.length) {
+    const near = named.reduce((a, b) => (Math.abs(b.seq - p.seq) < Math.abs(a.seq - p.seq) ? b : a))
+    p.month = [(((near.month![0] + p.seq - near.seq) % 12) + 12) % 12, null]
+  }
+  if (named.length) placeYears(out)
   else if (start) {
     // no month names anywhere: Month 1 is the client's first month
     const [y, m] = start.split('-').map(Number)
     for (const p of out) { const v = y * 12 + (m - 1) + p.seq; p.period = iso(Math.floor(v / 12), v % 12) }
   }
-  const thisMonth = `${dayIn(0).slice(0, 7)}-01`
-  return out.map(({ month: _m, open, seq: _s, ...p }) => ({ ...p, status: open && p.period && p.period < thisMonth ? 'published' : p.status })) // eslint-disable-line @typescript-eslint/no-unused-vars
+  return out.map(({ month: _m, seq: _s, ...r }) => r) // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 async function grid(id: string, ranges: string[], token: string) {

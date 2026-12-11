@@ -50,7 +50,7 @@ export default async function PortalHome({ params, searchParams }: { params: Pro
             <section className="panel">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0">This month’s work</h2><MonthStep month={m} href={(x) => `${base}${monthQuery(x)}`} max={addMonths(thisMonth(), 1)} /></div>
               <div className="grid gap-4">{types.map((t) => { const rs = inMonth.filter((i) => i.kind === t.kind), c = (l: string[]) => rs.filter((i) => l.includes(i.status)).length
-                return <div key={t.kind}><div className="mb-1.5 flex justify-between text-sm"><span>{t.label}</span><span className="text-muted"><b className="text-ink">{c(LIVE)}</b> of {t.target || rs.length} live</span></div><DeliveryBar live={c(LIVE)} qa={c(['client_review', 'approved', 'scheduled'])} draft={rs.length - c([...LIVE, 'client_review', 'approved', 'scheduled'])} target={t.target} /></div> })}</div>
+                return <div key={t.kind}><div className="mb-1.5 flex justify-between text-sm"><span>{t.label}</span><span className="text-muted"><b className="text-ink">{c(LIVE)}</b> of {t.target || rs.length} live</span></div><DeliveryBar live={c(LIVE)} sched={c(['approved', 'scheduled'])} review={c(['client_review'])} draft={rs.length - c([...LIVE, 'client_review', 'approved', 'scheduled'])} target={t.target} /></div> })}</div>
             </section>
           )}
           {P && ctx.seo && (

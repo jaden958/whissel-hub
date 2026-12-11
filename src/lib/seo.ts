@@ -29,6 +29,8 @@ export const statusLabel = (s: string, kind?: string) => (kind && isMkt(kind) &&
 export const LIVE = ['published', 'optimized']
 export const DRAFT = ['drafting', 'needs_image', 'qa_failed', 'changes_requested']
 export const INQA = ['internal_qa', 'final_qa', 'client_review', 'approved', 'scheduled']
+export const REVIEW = ['internal_qa', 'final_qa', 'client_review'] // in review: white on the delivery bars
+export const SCHEDULED = ['approved', 'scheduled'] // cleared to go out: light orange
 export const PLAN_OPEN = ['planned', 'drafting', 'needs_image'] // not really started, so it can move to another month
 
 export const INDEX_LABEL: Record<string, string> = { unknown: 'Not checked', pending: 'Pending', indexed: 'Indexed', not_indexed: 'Not indexed', quota_exceeded: 'Quota exceeded' }
