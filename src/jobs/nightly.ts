@@ -1,5 +1,6 @@
 // The nightly pull: Search Console, GA4, Google Ads and Meta for every active client with that account linked.
-// Run: pnpm jobs:nightly [--only=gsc,ga4,google,meta] [--client=<slug>] [--days=35]
+// Run: pnpm jobs:nightly [--only=gsc,ga4,google,meta,sheets] [--client=<slug>] [--days=35]
+// While SHEETS_SYNC=on is in .env it also brings the SEO deliverables in from the Google Sheets (sheetsSync.ts).
 // A client's first pull goes back further (16 months of search numbers, 13 months of ads) so the charts start full.
 // Errors are saved on the client (shown on its Connections page) and never stop the other clients.
 import { and, eq } from 'drizzle-orm'
@@ -10,6 +11,7 @@ import { syncGsc } from './gsc'
 import { syncGa4 } from './ga4'
 import { googleAdsReady, syncGoogleAds } from './googleAds'
 import { metaReady, syncMeta } from './meta'
+import { syncSheets } from './sheetsSync'
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
 const only = arg('only')?.split(',')
@@ -66,6 +68,12 @@ async function main() {
     const ads = await runGroup(c, ADS, !c.adsSyncedAt)
     if (ads.ran) await db.update(clients).set({ adsError: ads.error, ...(ads.ok ? { adsSyncedAt: new Date() } : {}) }).where(eq(clients.id, c.id))
     if (seo.error || ads.error) failed++
+  }
+  if (process.env.SHEETS_SYNC === 'on' && want('sheets')) {
+    try {
+      const r = await syncSheets({ write: true, only: slug })
+      console.log(`Sheets: ${r.added} new deliverables, ${r.updated} updated (${r.statusChanged} status changes)${r.keptHubEdits ? `, ${r.keptHubEdits} edited in the hub kept` : ''}.`)
+    } catch (e) { console.log(`Sheets failed: ${e instanceof Error ? e.message : e}`); failed++ }
   }
   console.log(`Done: ${list.length} clients, ${failed} with errors.`)
   return failed

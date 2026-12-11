@@ -164,6 +164,7 @@ export const contentItems = pgTable('content_items', {
   publishDate: date('publish_date'),
   publishedAt: timestamp('published_at', { withTimezone: true }),
   importKey: text('import_key'), // where the Google Sheets import found it, so a re-run updates instead of duplicating
+  importedAt: timestamp('imported_at', { withTimezone: true }), // last time the sheets sync wrote it; updatedAt after this = edited in the hub
   createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

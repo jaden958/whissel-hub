@@ -29,6 +29,13 @@
       "when": 1797009668383,
       "tag": "0003_sheets_import",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797010463626,
+      "tag": "0004_sheets_sync",
+      "breakpoints": true
     }
   ]
 }

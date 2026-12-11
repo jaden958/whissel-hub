@@ -1,0 +1,85 @@
+// Keeps the hub's SEO deliverables in step with the Google Sheets (see sheets.ts for how the sheets are read).
+// Used by `pnpm sheets:import` and, while SHEETS_SYNC=on, by the nightly run.
+// - New rows in the sheets are added.
+// - Rows already imported follow the sheet, unless someone edited them in the hub since the last sync
+//   (updated_at after imported_at): then only empty fields are filled, and nothing the hub has is overwritten.
+// - Status follows the sheet until someone changes it in the hub (a status_log entry not made by the sync).
+//   Status changes made by the sync are written to status_log with via 'sheets', so they show in the history.
+// - Rows removed from a sheet are left in the hub.
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { clients, contentItems, statusLog } from '../db/schema'
+import { db, chunks } from './common'
+import { clientSheets, matchClient, readClientSheet, type Row } from './sheets'
+
+const LIVE = ['published', 'optimized']
+const DETAILS = ['kind', 'period', 'category', 'keyword', 'title', 'docUrl', 'liveUrl', 'indexStatus', 'refreshStatus'] as const
+
+export type SyncResult = { added: number; updated: number; statusChanged: number; keptHubEdits: number; skipped: string[] }
+
+export async function syncSheets(opts: { write: boolean; only?: string; log?: (line: string) => void }): Promise<SyncResult> {
+  const log = opts.log ?? (() => {})
+  const list = await db.select().from(clients)
+  const res: SyncResult = { added: 0, updated: 0, statusChanged: 0, keptHubEdits: 0, skipped: [] }
+  for (const s of await clientSheets()) {
+    const c = matchClient(s.name, list)
+    if (opts.only && c?.slug !== opts.only) continue
+    if (!c) { res.skipped.push(s.name); log(`\n${s.name}: no matching client in the hub, skipped`); continue }
+    const { rows, skipped } = await readClientSheet(s.id)
+    const existing = await db.select().from(contentItems).where(and(eq(contentItems.clientId, c.id), isNotNull(contentItems.importKey)))
+    const byKey = new Map(existing.map((e) => [e.importKey!, e]))
+    // deliverables whose status someone changed in the hub
+    const hubMoved = new Set((existing.length ? await db.selectDistinct({ id: statusLog.itemId }).from(statusLog)
+      .where(and(inArray(statusLog.itemId, existing.map((e) => e.id)), ne(statusLog.via, 'sheets'))) : []).map((t) => t.id))
+
+    report(log, c.name, rows, skipped, byKey)
+    const fresh = rows.filter((r) => !byKey.has(r.key))
+    res.added += fresh.length
+    if (!opts.write) { res.updated += rows.length - fresh.length; continue }
+
+    const now = new Date()
+    await db.transaction(async (tx) => {
+      for (const part of chunks(fresh, 500))
+        await tx.insert(contentItems).values(part.map((r) => ({ clientId: c.id, importKey: r.key, ...fields(r), status: r.status, importedAt: now, updatedAt: now })))
+      for (const r of rows) {
+        const it = byKey.get(r.key)
+        if (!it) continue
+        const want = fields(r), edited = !it.importedAt || it.updatedAt > it.importedAt
+        if (edited) res.keptHubEdits++
+        // edited in the hub: only fill what's empty there
+        const set: Partial<typeof contentItems.$inferInsert> = {}
+        for (const f of DETAILS) {
+          const v = want[f] as string | null
+          if (v != null && v !== it[f] && (!edited || it[f] == null || (f === 'indexStatus' && it[f] === 'unknown'))) Object.assign(set, { [f]: v })
+        }
+        const moveStatus = !hubMoved.has(it.id) && r.status !== it.status
+        if (moveStatus) {
+          await tx.insert(statusLog).values({ itemId: it.id, fromStatus: it.status, toStatus: r.status, fromPublishedAt: it.publishedAt, fromPublishDate: it.publishDate, fromLiveUrl: it.liveUrl, via: 'sheets' })
+          Object.assign(set, { status: r.status, publishedAt: LIVE.includes(r.status) ? it.publishedAt ?? want.publishedAt : null })
+          res.statusChanged++
+        }
+        if (Object.keys(set).length) res.updated++
+        // stamp it synced either way, so a later hub edit can be told apart
+        await tx.update(contentItems).set({ ...set, importedAt: now, updatedAt: now }).where(eq(contentItems.id, it.id))
+      }
+    })
+  }
+  return res
+}
+
+const fields = (r: Row) => ({
+  kind: r.kind, period: r.period, category: r.category, keyword: r.keyword, title: r.title, docUrl: r.docUrl, liveUrl: r.liveUrl, indexStatus: r.indexStatus, refreshStatus: r.refreshStatus,
+  publishedAt: LIVE.includes(r.status) && r.period ? new Date(`${r.period}T12:00:00-05:00`) : null,
+})
+
+function report(log: (l: string) => void, name: string, rows: Row[], skipped: string[], byKey: Map<string, unknown>) {
+  log(`\n${name}: ${rows.length} deliverables (${rows.filter((r) => !byKey.has(r.key)).length} new)`)
+  for (const k of [...new Set(rows.map((r) => r.kind))]) {
+    const mine = rows.filter((r) => r.kind === k), dates = mine.map((r) => r.period).filter(Boolean).sort()
+    const by = Object.entries(mine.reduce<Record<string, number>>((a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }), {})).map(([s, n]) => `${s} ${n}`).join(', ')
+    const undated = mine.filter((r) => !r.period).length
+    log(`  ${k.padEnd(11)} ${String(mine.length).padStart(4)}  ${dates[0]?.slice(0, 7) ?? '?'} → ${dates.at(-1)?.slice(0, 7) ?? '?'}  ${by}${undated ? `  (${undated} without a month)` : ''}`)
+  }
+  const odd = [...new Set(rows.filter((r) => r.rawStatus && r.status === 'planned' && !/^to.?do$/i.test(r.rawStatus)).map((r) => r.rawStatus))]
+  if (odd.length) log(`  unrecognised statuses (treated as Planned): ${odd.join(', ')}`)
+  log(`  tabs not read: ${skipped.join(', ') || 'none'}`)
+}
