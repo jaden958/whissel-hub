@@ -80,19 +80,34 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
   const roles = grid[h].map((c) => roleOf(c.text))
   // with no keyword or title column, "Main Page" is the page itself, not a group heading
   if (!roles.some((r) => r === 'keyword' || r === 'title')) roles.forEach((r, i) => { if (r === 'category') roles[i] = 'keyword' })
+  // headers that don't say (a stray "l" or a blank): find the month and title columns from what's in them
+  const body = grid.slice(h + 1), width = Math.max(0, ...grid.map((r) => r.length))
+  const free = (i: number) => !roles[i] && i < width
+  const countIn = (i: number, test: (t: string) => boolean) => body.filter((r) => r[i] && test(r[i].text)).length
+  if (!roles.includes('month')) {
+    const i = [...Array(width).keys()].find((i) => free(i) && countIn(i, (t) => /^\s*(month\s*\d+\s*)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(t)) >= 3)
+    if (i != null) roles[i] = 'month'
+  }
+  if (!roles.some((r) => r === 'keyword' || r === 'title')) {
+    const best = [...Array(width).keys()].filter(free).map((i) => [i, countIn(i, (t) => t.length >= 12 && !/^https?:|^(true|false)$/i.test(t))]).sort((a, b) => b[1] - a[1])[0]
+    if (best && best[1] >= 3) roles[best[0]] = 'title'
+  }
   const first = (r: Cell[], role: Role) => r.find((c, i) => roles[i] === role && c.text)
   const out: (Row & { month: [number, number | null] | null })[] = []
   const seen = new Map<string, number>()
   // each month column carries down on its own; the leftmost one wins (it's usually the merged group label)
   const monthCols = roles.flatMap((r, i) => (r === 'month' ? [i] : [])), lastByCol = new Map<number, Cell>()
   let lastCategory: Cell | undefined
-  for (const r of grid.slice(h + 1)) {
+  for (const r of body) {
+    const keyword = first(r, 'keyword'), titleCell = first(r, 'title'), statusCell = first(r, 'status')
+    const text = titleCell?.text || keyword?.text
+    const hasMonth = monthCols.some((i) => r[i] && monthOf(r[i].text))
+    // a gap row (no item, no month) ends the merged month and category above it
+    if (!text && !hasMonth) { lastByCol.clear(); lastCategory = undefined; continue }
     for (const i of monthCols) if (r[i] && monthOf(r[i].text)) lastByCol.set(i, r[i])
     const lastMonth = monthCols.map((i) => lastByCol.get(i)).find(Boolean)
     lastCategory = first(r, 'category') ?? lastCategory
-    const keyword = first(r, 'keyword'), titleCell = first(r, 'title'), statusCell = first(r, 'status')
-    const text = titleCell?.text || keyword?.text
-    if (!text || /^(month|post)\s*#?\d+$/i.test(text)) continue // blank template row or a section heading
+    if (!text || /^(month|post)\s*#?\d+$/i.test(text)) continue // a month heading on its own row, or a section heading
     const rawStatus = statusCell?.text ?? ''
     let status = statusOf(rawStatus) ?? (rawStatus ? 'planned' : first(r, 'live')?.text ? 'published' : 'planned')
     const live = r.find((c, i) => roles[i] === 'live' && (c.link || /^(https?:\/\/|[\w-]+\.\w{2,}\/)/i.test(c.text)))
@@ -100,7 +115,7 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
     if (status === 'published' && !liveUrl && /^to.?do$/i.test(rawStatus)) status = 'planned'
     const refresh = first(r, 'refresh')?.text ?? ''
     const monthCell = lastMonth
-    const base = `${kind}|${norm(keyword?.text ?? '')}|${norm(titleCell?.text ?? '')}|${norm(monthCell?.text ?? '')}`
+    const base = `${kind}|${norm(keyword?.text ?? '')}|${norm(titleCell?.text ?? '')}` // not the month: a moved month updates, not duplicates
     const n = (seen.get(base) ?? 0) + 1
     seen.set(base, n)
     out.push({

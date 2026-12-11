@@ -49,7 +49,8 @@ export async function syncSheets(opts: { write: boolean; only?: string; log?: (l
         const set: Partial<typeof contentItems.$inferInsert> = {}
         for (const f of DETAILS) {
           const v = want[f] as string | null
-          if (v != null && v !== it[f] && (!edited || it[f] == null || (f === 'indexStatus' && it[f] === 'unknown'))) Object.assign(set, { [f]: v })
+          if (v === it[f]) continue
+          if (!edited || (v != null && (it[f] == null || (f === 'indexStatus' && it[f] === 'unknown')))) Object.assign(set, { [f]: v })
         }
         const moveStatus = !hubMoved.has(it.id) && r.status !== it.status
         if (moveStatus) {
