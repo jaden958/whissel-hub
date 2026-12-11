@@ -23,7 +23,7 @@ function inline(text: string, key: string): ReactNode[] {
 
 export function Markdown({ text, className = 'article' }: { text: string | null | undefined; className?: string }) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n'), out: ReactNode[] = []
-  const li = /^\s*([-*+]|\d+[.)])\s+/
+  const li = /^\s*([-*+•●▪◦]|\d+[.)])\s+/
   let i = 0, b = 0
   while (i < lines.length) {
     const line = lines[i], k = `b${b++}`

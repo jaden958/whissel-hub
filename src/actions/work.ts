@@ -2,16 +2,17 @@
 // Deliverables, QA, planning, publishing dates, tasks and strategy, for both the SEO and Marketing hubs.
 // Each action checks who is signed in first.
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { withFlash } from '@/lib/flash'
 import { revalidatePath } from 'next/cache'
 import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/db'
-import { clients, contentItems, comments, tasks, strategySections, strategyRevisions, strategyComments } from '@/db/schema'
+import { clients, contentItems, comments, tasks, strategySections, strategyRevisions, strategyComments, strategyBriefs } from '@/db/schema'
 import { requireAgency } from '@/lib/perm'
 import { cleanUrl, isMkt } from '@/lib/format'
 import { HUB_BASE, HUB_KINDS, KIND_PATH, PLAN_OPEN, hubOf, itemHref, normKw, parsePlanLines, personName, spreadDays, toPeriod, typesFor, type Hub } from '@/lib/seo'
-import { AiError, aiCheck } from '@/lib/aiReview'
+import { AiError, aiCheck, aiReady, itemText, lastAiReview, makeBrief, reviewHash } from '@/lib/aiReview'
 import { WorkflowError, moveItem, qaReview, finalReview, marketingReview, clientDecision, undoLast } from '@/lib/workflow'
 
 const go = (path: string, key: 'ok' | 'err', msg: string): never => { revalidatePath('/', 'layout'); redirect(withFlash(path, key, msg)) }
@@ -101,7 +102,14 @@ export async function aiCheckAction(id: string) {
 export async function moveAction(id: string, to: string) {
   const me = await requireAgency()
   const back = await itemPath(id)
-  await step(back, () => moveItem(me, id, to))
+  const it = await step(back, () => moveItem(me, id, to))
+  // sent to Mark: the AI checks it against the strategy brief once the page has answered (unless this exact text was already checked)
+  if (to === 'internal_qa' && !isMkt(it.kind) && aiReady() && itemText(it)) after(async () => {
+    try {
+      const now = await db.query.contentItems.findFirst({ where: eq(contentItems.id, id) })
+      if (now && now.status === 'internal_qa' && (await lastAiReview(db, id))?.contentHash !== reviewHash(now)) await aiCheck(db, id, null)
+    } catch (e) { console.error('Automatic AI check failed', e) }
+  })
   return done(back, 'Updated')
 }
 
@@ -257,6 +265,26 @@ export async function addSection(clientId: string) {
   const [s] = await db.insert(strategySections).values({ clientId, position: (p ?? -1) + 1, title: 'New section', updatedBy: me.id }).returning({ id: strategySections.id })
   return done(`${await stratPath(clientId)}?edit=${s.id}#s-${s.id}`, 'Section added')
 }
+// "AI checker": turn the client's full strategy into the short brief the AI check reads
+export async function aiBriefAction(clientId: string) {
+  const me = await requireAgency()
+  if (!isId(clientId)) return fail('/seo', 'That client no longer exists.')
+  const back = await stratPath(clientId)
+  try { await makeBrief(db, clientId, me.id) }
+  catch (e) { console.error('AI brief failed', e); return fail(back, e instanceof AiError ? e.message : 'The AI checker didn’t work this time. Try again in a minute.') }
+  return done(`${back}#ai-brief`, 'AI checker brief ready')
+}
+// a person correcting the brief by hand
+export async function saveAiBrief(clientId: string, fd: FormData) {
+  const me = await requireAgency()
+  if (!isId(clientId)) return fail('/seo', 'That client no longer exists.')
+  const back = await stratPath(clientId), body = String(fd.get('body') ?? '').trim().slice(0, 60000)
+  if (!body) return fail(`${back}?edit=brief#ai-brief`, 'The brief can’t be empty. Press AI checker to make a new one.')
+  const updated = await db.update(strategyBriefs).set({ body, updatedAt: new Date(), updatedBy: me.id, editedByHand: true }).where(eq(strategyBriefs.clientId, clientId)).returning({ id: strategyBriefs.clientId })
+  if (!updated.length) return fail(back, 'Press AI checker to make the brief first.')
+  return done(`${back}#ai-brief`, 'Brief saved')
+}
+
 export async function saveSection(id: string, fd: FormData) {
   const me = await requireAgency()
   const s = await db.query.strategySections.findFirst({ where: eq(strategySections.id, id) })

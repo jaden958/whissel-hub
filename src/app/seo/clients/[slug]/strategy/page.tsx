@@ -1,33 +1,66 @@
 import Link from 'next/link'
 import { asc, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/db'
-import { strategySections, strategyComments, strategyRevisions, users } from '@/db/schema'
+import { strategySections, strategyComments, strategyRevisions, strategyBriefs, users } from '@/db/schema'
 import { seoClient } from '@/lib/seoData'
 import { personName, when } from '@/lib/seo'
 import { Markdown } from '@/components/Markdown'
+import { ScrollSpy } from '@/components/ScrollSpy'
 import { Submit } from '@/components/Buttons'
-import { addSection, saveSection, moveSection, deleteSection, addStrategyComment, resolveStrategyComment } from '@/actions/work'
+import { aiReady, strategyHash } from '@/lib/aiReview'
+import { addSection, saveSection, aiBriefAction, saveAiBrief, moveSection, deleteSection, addStrategyComment, resolveStrategyComment } from '@/actions/work'
 
 export default async function Strategy({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ edit?: string }> }) {
   const { slug } = await params, { edit } = await searchParams
   const client = await seoClient(slug)
   const sections = await db.select().from(strategySections).where(eq(strategySections.clientId, client.id)).orderBy(asc(strategySections.position))
   const ids = sections.map((s) => s.id)
-  const [notes, revs, people] = await Promise.all([
+  const [notes, revs, people, briefRows, hash] = await Promise.all([
     ids.length ? db.select().from(strategyComments).where(inArray(strategyComments.sectionId, ids)).orderBy(asc(strategyComments.createdAt)) : [],
     ids.length ? db.select({ id: strategyRevisions.id, sectionId: strategyRevisions.sectionId, title: strategyRevisions.title, body: strategyRevisions.body, savedAt: strategyRevisions.savedAt, savedBy: strategyRevisions.savedBy }).from(strategyRevisions).where(inArray(strategyRevisions.sectionId, ids)).orderBy(desc(strategyRevisions.id)) : [],
     db.select({ id: users.id, name: users.name, email: users.email }).from(users),
+    db.select().from(strategyBriefs).where(eq(strategyBriefs.clientId, client.id)),
+    strategyHash(db, client.id),
   ])
+  const brief = briefRows[0]
   const who = (id: string | null) => personName(people.find((p) => p.id === id)) || 'Someone'
   const base = `/seo/clients/${slug}/strategy`
   if (!sections.length) return (
     <div className="panel py-12 text-center"><p className="mb-4 text-muted">No strategy for {client.name} yet.</p><form action={addSection.bind(null, client.id)}><Submit>Add the first section</Submit></form></div>
   )
   return (
+    <>
+    <details id="ai-brief" className="panel mb-6 scroll-mt-4" open={edit === 'brief'}>
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">
+        <h2 className="m-0 text-orange">AI checker <span className="text-muted">▾</span></h2>
+        <span className="sm">{brief ? `Brief made ${when(brief.updatedAt)}${brief.sourceHash !== hash ? ' · out of date' : ''}` : 'No brief yet'}</span>
+      </summary>
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="sm max-w-[70ch]">Makes a short version of this strategy. Every deliverable is checked against it when it’s sent to Mark, and the result shows in its AI notes.</p>
+          {brief && <p className="sm mt-1">Brief made {when(brief.updatedAt)}{brief.updatedBy ? ` by ${who(brief.updatedBy)}` : ' automatically'}{brief.editedByHand ? ' · edited by hand' : ''}</p>}
+          {brief && brief.sourceHash !== hash && <p className="note-bad mt-2">The strategy has changed since this brief was made. Press AI checker to update it.</p>}
+        </div>
+        {aiReady()
+          ? <form action={aiBriefAction.bind(null, client.id)}><Submit confirm={brief?.editedByHand ? 'Make a new brief? Your edits to the current one will be replaced.' : undefined}>{brief ? 'Update AI checker' : 'AI checker'}</Submit></form>
+          : <p className="sm">Add ANTHROPIC_API_KEY to .env to turn the AI checker on.</p>}
+      </div>
+      {brief && (edit === 'brief' ? (
+        <form action={saveAiBrief.bind(null, client.id)} className="mt-4 grid gap-3">
+          <label>Brief <span className="sm font-normal">Markdown. The AI checks work against exactly this text.</span><textarea name="body" rows={20} defaultValue={brief.body} className="font-mono text-[14px]" /></label>
+          <div className="flex gap-2"><Submit>Save brief</Submit><Link href={`${base}#ai-brief`} className="btn">Cancel</Link></div>
+        </form>
+      ) : (
+        <div className="mt-4 border-t border-line pt-2">
+          <Markdown text={brief.body} className="article article-strategy" />
+          <Link href={`${base}?edit=brief#ai-brief`} className="btn btn-sm mt-3">Edit the brief</Link>
+        </div>
+      ))}
+    </details>
     <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <nav className="panel sticky top-4 grid gap-0.5 p-2" aria-label="Sections">
+      <ScrollSpy /><nav className="panel strat-nav" aria-label="Sections">
         {sections.map((s) => { const open = notes.filter((n) => n.sectionId === s.id && !n.resolvedAt).length
-          return <a key={s.id} href={`#s-${s.id}`} className="flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm no-underline hover:bg-panel-2"><span className={`truncate ${s.clientVisible ? '' : 'text-muted'}`}>{s.title}</span>{open > 0 && <span className="pill pill-orange px-1.5 py-0">{open}</span>}</a> })}
+          return <a key={s.id} href={`#s-${s.id}`} className="flex items-start justify-between gap-2"><span className={`min-w-0 ${s.clientVisible ? '' : 'text-muted'}`}>{s.title}</span>{open > 0 && <span className="pill pill-orange flex-none px-1.5 py-0">{open}</span>}</a> })}
         <form action={addSection.bind(null, client.id)} className="mt-2 border-t border-line pt-2"><Submit className="btn btn-sm btn-ghost w-full">+ Add section</Submit></form>
       </nav>
       <div className="grid min-w-0 gap-5">
@@ -44,14 +77,15 @@ export default async function Strategy({ params, searchParams }: { params: Promi
                 </form>
               ) : (
                 <>
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0"><h2 className="m-0 text-orange">{s.title}</h2><p className="sm mt-1">{s.clientVisible ? 'Client can see' : 'Team only'} · Updated {when(s.updatedAt)}{s.updatedBy ? ` by ${who(s.updatedBy)}` : ''}</p></div>
-                    <div className="flex gap-1">
+                  <div className="phase-bar">
+                    <h2>{s.title}</h2>
+                    <div className="flex flex-none gap-1">
                       {n > 0 && <form action={moveSection.bind(null, s.id, -1)}><Submit className="btn btn-sm btn-ghost">↑<span className="sr-only">Move up</span></Submit></form>}
                       {n < sections.length - 1 && <form action={moveSection.bind(null, s.id, 1)}><Submit className="btn btn-sm btn-ghost">↓<span className="sr-only">Move down</span></Submit></form>}
                       <Link href={`${base}?edit=${s.id}#s-${s.id}`} className="btn btn-sm">Edit</Link>
                     </div>
                   </div>
+                  <p className="sm mb-3">{s.clientVisible ? 'Client can see' : 'Team only'} · Updated {when(s.updatedAt)}{s.updatedBy ? ` by ${who(s.updatedBy)}` : ''}</p>
                   {s.body.trim() ? <Markdown text={s.body} className="article article-strategy" /> : <p className="text-muted">Nothing written yet.</p>}
                 </>
               )}
@@ -72,6 +106,7 @@ export default async function Strategy({ params, searchParams }: { params: Promi
         })}
       </div>
     </div>
+    </>
   )
 }
 

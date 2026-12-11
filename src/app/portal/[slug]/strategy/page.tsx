@@ -4,6 +4,7 @@ import { strategySections, strategyComments } from '@/db/schema'
 import { portalPage } from '@/lib/portal'
 import { when } from '@/lib/seo'
 import { Markdown } from '@/components/Markdown'
+import { ScrollSpy } from '@/components/ScrollSpy'
 import { Submit } from '@/components/Buttons'
 import { portalStrategyComment } from '@/actions/portal'
 
@@ -20,12 +21,12 @@ export default async function Strategy({ params }: { params: Promise<{ slug: str
     <>
       <h1 className="mb-5">Strategy</h1>
       <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <nav className="panel sticky top-4 grid gap-0.5 p-2" aria-label="Sections">{sections.map((s) => <a key={s.id} href={`#s-${s.id}`} className="truncate rounded-md px-3 py-2 text-sm no-underline hover:bg-panel-2">{s.title}</a>)}</nav>
+        <ScrollSpy /><nav className="panel strat-nav" aria-label="Sections">{sections.map((s) => <a key={s.id} href={`#s-${s.id}`}>{s.title}</a>)}</nav>
         <div className="grid min-w-0 gap-5">
           {sections.map((s) => { const mine = notes.filter((n) => n.sectionId === s.id)
             return (
               <section key={s.id} id={`s-${s.id}`} className="panel min-w-0 scroll-mt-4">
-                <h2 className="m-0 text-orange">{s.title}</h2><p className="sm mt-1 mb-3">Updated {when(s.updatedAt)}</p>
+                <div className="phase-bar"><h2>{s.title}</h2></div><p className="sm mb-3">Updated {when(s.updatedAt)}</p>
                 {s.body.trim() ? <Markdown text={s.body} className="article article-strategy" /> : <p className="text-muted">Nothing written yet.</p>}
                 <div className="mt-5 grid gap-2 border-t border-line pt-4">
                   <div className="boxh m-0">Questions and comments</div>

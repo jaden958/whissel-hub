@@ -25,7 +25,7 @@ export class AiError extends Error {}
 let anthropic: Anthropic | null = null
 const api = () => (anthropic ??= new Anthropic())
 // if the model declines, the API retries on a fallback model in the same call
-const FALLBACK = { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as const
+const fallback = () => ({ betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const })
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 
 // ───────────────────────────── step 1: the short strategy brief
@@ -58,7 +58,7 @@ export async function makeBrief(db: Db, clientId: string, by: string | null) {
   const { sections, hash } = await loadStrategy(db, clientId)
   if (!sections.some((s) => s.body.trim())) throw new AiError(`${c.name} has no strategy in the hub yet.`)
   const res = await api().beta.messages.create({
-    model: aiModel(), max_tokens: 16000, ...FALLBACK,
+    model: aiModel(), max_tokens: 16000, ...fallback(),
     output_config: { effort: 'medium' }, // made once per strategy, so it's worth a careful read
     system: BRIEF,
     messages: [{ role: 'user', content: `Client: ${c.name}${c.website ? ` (${c.website})` : ''}\n\n<strategy>\n${sections.map((s) => `## ${s.title}\n\n${s.body.trim()}`).join('\n\n')}\n</strategy>` }],
@@ -124,7 +124,7 @@ export async function aiCheck(db: Db, itemId: string, requestedBy: string | null
   const brief = b?.body ?? await makeBrief(db, c.id, null)
 
   const res = await api().beta.messages.parse({
-    model: aiModel(), max_tokens: 8000, ...FALLBACK,
+    model: aiModel(), max_tokens: 8000, ...fallback(),
     output_config: { effort: 'low', format: betaZodOutputFormat(Result) }, // a quick comparison: think less, pay less
     system: [{ type: 'text', text: CHECK }, { type: 'text', text: `Client: ${c.name}${c.website ? ` (${c.website})` : ''}\n\n<brief>\n${brief}\n</brief>`, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: describe(i) }],

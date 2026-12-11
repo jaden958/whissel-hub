@@ -183,7 +183,7 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
                   {ai.verdict === 'verified'
                     ? <p className="m-0 font-bold text-green">✓ Verified</p>
                     : <ul className="m-0 grid gap-2 p-0">{ai.notes.map((n, k) => <li key={k} className="list-none rounded-lg bg-[#1b1b1b] px-3 py-2 text-sm"><span className={`pill mr-1.5 ${n.level === 'fix' ? 'pill-red' : 'pill-orange'}`}>{n.level === 'fix' ? 'Fix' : 'Check'}</span>{n.note}</li>)}</ul>}
-                  <p className="mt-2 text-xs text-muted">Checked against the strategy {when(ai.createdAt)}{ai.requestedBy ? ` by ${who(ai.requestedBy)}` : ' (nightly)'}{ai.contentHash !== reviewHash(i) ? ' · it has changed since' : ''}</p>
+                  <p className="mt-2 text-xs text-muted">Checked against the strategy {when(ai.createdAt)}{ai.requestedBy ? ` by ${who(ai.requestedBy)}` : ', automatically when it went to Mark'}{ai.contentHash !== reviewHash(i) ? ' · it has changed since' : ''}</p>
                 </>
               ) : <p className="sm">{itemText(i) ? 'Not checked yet.' : 'Nothing to check until there’s text.'}</p>}
               {itemText(i) && (aiReady()
