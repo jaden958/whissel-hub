@@ -2,7 +2,7 @@
 // The master sheet (SHEETS_MASTER_ID, Mark's Progress Sheets) lists every client with a link to their sheet on its
 // "Progress Sheet" tab. Each client sheet has one tab per deliverable type (Blog Posting, Location Pages, ...).
 // Never reads tabs that hold logins (Backlink Submission, Citation Builder, ...): only the deliverable tabs below.
-// GBP posts (the sideways GMB Calendar tabs) aren't read yet.
+// GMB posts come from the GMB Calendar / GMB Posting tab, which has its own layout (see readGmb).
 import { getJson, dayIn, type Client } from './common'
 import { googleToken } from './google'
 
@@ -55,16 +55,17 @@ function roleOf(h: string): Role | null {
   if (/^month/.test(v)) return 'month'
   if (/live (url|link)/.test(v)) return 'live'
   if (/main page|^categor/.test(v)) return 'category'
-  if (/back.?up/.test(v)) return 'backup' // the doc link; newer rows often have the title only here
+  if (/back[\s-]*up/.test(v)) return 'backup' // the doc link; newer rows often have the title only here
   if (/keyword|^cities$|^locations?$|^area$|^services?$|url structure|^topic$/.test(v)) return 'keyword'
-  if (/sub-page|topic|title|blog post|content$|^content\b|^page content/.test(v) && !/back.?up/.test(v)) return 'title'
+  if (/sub-page|topic|title|blog post|content$|^content\b|^page content/.test(v) && !/back[\s-]*up/.test(v)) return 'title'
   return null
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Sheets grid JSON is loosely typed */
 type Cell = { text: string; link?: string }
 export type Row = { kind: string; tab: string; key: string; status: string; rawStatus: string; period: string | null; category: string | null; keyword: string | null; title: string | null
-  docUrl: string | null; liveUrl: string | null; indexStatus: string; refreshStatus: string | null }
+  docUrl: string | null; liveUrl: string | null; indexStatus: string; refreshStatus: string | null
+  cta?: string | null; linkedUrl?: string | null; slot?: number | null; body?: string | null } // GMB posts only
 
 const linkOf = (v: any): string | undefined =>
   v?.hyperlink ?? v?.textFormatRuns?.find((r: any) => r.format?.link?.uri)?.format.link.uri ?? v?.chipRuns?.find((c: any) => c.chip?.richLinkProperties?.uri)?.chip.richLinkProperties.uri
@@ -127,9 +128,14 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
       indexStatus: indexOf(first(r, 'index')?.text ?? ''), refreshStatus: /optimi[sz]ed/i.test(refresh) ? 'Optimized' : /implemented/i.test(refresh) ? 'Implemented' : null,
     })
   }
-  // years: lay the tab out in order (each row takes the year closest to the row above), then place that timeline as
-  // late as it can go while published work is no later than next month and other started work no more than 3 months
-  // ahead. A tab with only planned work starts with last month. A month written with its year fixes the timeline.
+  placeYears(out)
+  return out.map(({ month: _m, ...r }) => r) // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+// years: lay the tab out in order (each row takes the year closest to the row above), then place that timeline as
+// late as it can go while published work is no later than next month and other started work no more than 3 months
+// ahead. A tab with only planned work starts with last month. A month written with its year fixes the timeline.
+function placeYears(out: { month: [number, number | null] | null; status: string; period: string | null }[]) {
   const [ty, tm] = dayIn(0).split('-').map(Number), now = ty * 12 + (tm - 1)
   const dated = out.map((r, i) => (r.month ? i : -1)).filter((i) => i >= 0)
   if (dated.length) {
@@ -149,7 +155,64 @@ export function readTab(tab: string, kind: string, rows: any[]): Row[] {
     }
     for (const i of dated) { const v = rel.get(i)! + shift; out[i].period = iso(Math.floor(v / 12), v % 12) }
   }
-  return out.map(({ month: _m, ...r }) => r) // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+// The GMB tab: one block per month, the 4 posts side by side in columns B onward.
+//   Month 3 - November      ← starts a block ("Month 3", "Month 3 - November", "November")
+//   Type | Content/Title | Image | CTA | Blog/Services URL | GMB Post Link | Status | Month (a month name per post)
+// Months come from the post's "Month" row, else the block heading; headings with no month name ("Month 1") count
+// from `start`, the client's first month in their other tabs. With no Status row: a post link means posted,
+// "Scheduled …" means scheduled, and the rest is posted if its month is over, otherwise planned.
+const GMB_ROWS: [RegExp, string][] = [
+  [/^type/, 'type'], [/content|title|caption|copy/, 'text'], [/^cta|call to action|button/, 'cta'], [/post link|gmb link|live/, 'link'],
+  [/url|link/, 'url'], [/^status/, 'status'], [/^month$|^date|^posted on/, 'month'],
+]
+export function readGmb(tab: string, rows: any[], start: string | null): Row[] {
+  const grid = rows.map(cellsOf)
+  type Post = Row & { month: [number, number | null] | null; open: boolean; seq: number }
+  const out: Post[] = []
+  const seen = new Map<string, number>()
+  let block: { label: string; month: [number, number | null] | null; seq: number; cells: Map<string, Cell[]> } | null = null
+  let seq = -1
+  const flush = () => {
+    if (!block) return
+    const text = block.cells.get('text') ?? []
+    const base = /month\s*\d+/i.exec(block.label)?.[0] ?? block.label
+    const n = (seen.get(norm(base)) ?? 0) + 1
+    seen.set(norm(base), n)
+    for (let c = 1; c < text.length; c++) {
+      const body = text[c]?.text
+      if (!body || body.length < 4) continue
+      const at = (k: string) => block!.cells.get(k)?.[c]
+      const link = at('link'), url = at('url'), rawStatus = at('status')?.text ?? ''
+      const linkUrl = link?.link ?? (/^https?:\/\//.test(link?.text ?? '') ? link!.text : null)
+      const status = statusOf(rawStatus) ?? (linkUrl ? 'published' : /schedul/i.test(link?.text ?? '') ? 'scheduled' : '')
+      const month = monthOf(at('month')?.text ?? '') ?? block.month
+      const first = body.split(/\n/)[0].trim()
+      out.push({
+        kind: 'gbp', tab, key: `${norm(tab)}|gbp|${norm(base)}${n > 1 ? `|${n}` : ''}|${c}`, status: status || 'planned', rawStatus, period: null, month, open: !status, seq: block.seq,
+        category: at('type')?.text || null, keyword: null, title: first.length > 150 ? `${first.slice(0, 147)}…` : first, docUrl: text[c]?.link ?? null,
+        liveUrl: linkUrl, indexStatus: 'unknown', refreshStatus: null, cta: at('cta')?.text || null,
+        linkedUrl: url?.link ?? (/^https?:\/\//.test(url?.text ?? '') ? url!.text : null), slot: c <= 4 ? c : null, body,
+      })
+    }
+  }
+  for (const r of grid) {
+    const head = r[0]?.text ?? '', rest = r.slice(1).some((c) => c.text)
+    if (/^\s*month\s*\d+/i.test(head) || (!rest && monthOf(head) && head.length < 30)) { flush(); block = { label: head, month: monthOf(head), seq: ++seq, cells: new Map() }; continue }
+    if (!block || /^\s*year\s*\d+/i.test(head)) continue
+    const role = GMB_ROWS.find(([re]) => re.test(head.trim().toLowerCase()))?.[1]
+    if (role && !block.cells.has(role)) block.cells.set(role, r)
+  }
+  flush()
+  if (out.some((p) => p.month)) placeYears(out)
+  else if (start) {
+    // no month names anywhere: Month 1 is the client's first month
+    const [y, m] = start.split('-').map(Number)
+    for (const p of out) { const v = y * 12 + (m - 1) + p.seq; p.period = iso(Math.floor(v / 12), v % 12) }
+  }
+  const thisMonth = `${dayIn(0).slice(0, 7)}-01`
+  return out.map(({ month: _m, open, seq: _s, ...p }) => ({ ...p, status: open && p.period && p.period < thisMonth ? 'published' : p.status })) // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 async function grid(id: string, ranges: string[], token: string) {
@@ -178,11 +241,16 @@ export async function readClientSheet(id: string) {
   const token = await googleToken(SCOPE)
   const meta = await getJson<{ properties: { title: string }; sheets: { properties: { title: string } }[] }>(
     `${API}/${id}?fields=properties.title,sheets.properties.title`, { headers: { authorization: `Bearer ${token}` } })
-  const tabs = meta.sheets.map((s) => s.properties.title).filter((t) => kindOfTab(t))
-  const skipped = meta.sheets.map((s) => s.properties.title).filter((t) => !kindOfTab(t))
-  if (!tabs.length) return { title: meta.properties.title, rows: [] as Row[], skipped }
-  const g = await grid(id, tabs.map((t) => `'${t.replace(/'/g, "''")}'!A1:Z500`), token)
-  const rows = g.sheets.flatMap((s) => readTab(s.properties.title, kindOfTab(s.properties.title), s.data?.[0]?.rowData ?? []))
+  const all = meta.sheets.map((s) => s.properties.title)
+  const tabs = all.filter((t) => kindOfTab(t)), gmb = all.find((t) => /gmb/i.test(t) && !/copy of/i.test(t))
+  const skipped = all.filter((t) => !kindOfTab(t) && t !== gmb)
+  if (!tabs.length && !gmb) return { title: meta.properties.title, rows: [] as Row[], skipped }
+  const ranges = [...tabs.map((t) => `'${t.replace(/'/g, "''")}'!A1:Z700`), ...(gmb ? [`'${gmb.replace(/'/g, "''")}'!A1:Z1200`] : [])]
+  const g = await grid(id, ranges, token)
+  const rows = g.sheets.filter((s) => s.properties.title !== gmb).flatMap((s) => readTab(s.properties.title, kindOfTab(s.properties.title), s.data?.[0]?.rowData ?? []))
+  const start = rows.map((r) => r.period).filter(Boolean).sort()[0]?.slice(0, 7) ?? null
+  const gs = g.sheets.find((s) => s.properties.title === gmb)
+  if (gs) rows.push(...readGmb(gmb!, gs.data?.[0]?.rowData ?? [], start))
   return { title: meta.properties.title, rows, skipped }
 }
 

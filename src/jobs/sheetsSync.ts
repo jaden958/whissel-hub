@@ -13,6 +13,7 @@ import { clientSheets, matchClient, readClientSheet, type Row } from './sheets'
 
 const LIVE = ['published', 'optimized']
 const DETAILS = ['kind', 'period', 'category', 'keyword', 'title', 'docUrl', 'liveUrl', 'indexStatus', 'refreshStatus'] as const
+const GMB_DETAILS = ['cta', 'linkedUrl', 'slot', 'body'] as const // only GMB posts carry these
 
 export type SyncResult = { added: number; updated: number; statusChanged: number; keptHubEdits: number; skipped: string[] }
 
@@ -47,10 +48,10 @@ export async function syncSheets(opts: { write: boolean; only?: string; log?: (l
         if (edited) res.keptHubEdits++
         // edited in the hub: only fill what's empty there
         const set: Partial<typeof contentItems.$inferInsert> = {}
-        for (const f of DETAILS) {
-          const v = want[f] as string | null
-          if (v === it[f]) continue
-          if (!edited || (v != null && (it[f] == null || (f === 'indexStatus' && it[f] === 'unknown')))) Object.assign(set, { [f]: v })
+        for (const f of [...DETAILS, ...(r.kind === 'gbp' ? GMB_DETAILS : [])] as (keyof typeof want)[]) {
+          const v = want[f] as string | number | null, cur = it[f as keyof typeof it]
+          if (v === cur) continue
+          if (!edited || (v != null && (cur == null || (f === 'indexStatus' && cur === 'unknown')))) Object.assign(set, { [f]: v })
         }
         const moveStatus = !hubMoved.has(it.id) && r.status !== it.status
         if (moveStatus) {
@@ -71,6 +72,7 @@ export async function syncSheets(opts: { write: boolean; only?: string; log?: (l
 
 const fields = (r: Row) => ({
   kind: r.kind, period: r.period, category: r.category, keyword: r.keyword, title: r.title, docUrl: r.docUrl, liveUrl: r.liveUrl, indexStatus: r.indexStatus, refreshStatus: r.refreshStatus,
+  ...(r.kind === 'gbp' ? { cta: r.cta ?? null, linkedUrl: r.linkedUrl ?? null, slot: r.slot ?? null, body: r.body ?? null } : {}),
   publishedAt: LIVE.includes(r.status) && r.period ? new Date(`${r.period}T12:00:00-05:00`) : null,
 })
 
