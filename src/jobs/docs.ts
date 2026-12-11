@@ -1,0 +1,156 @@
+// Brings the article text in from each deliverable's Google Doc (the doc link the sheets import stored).
+// Used by `pnpm docs:import` and, while SHEETS_SYNC=on and DOCS_FROM is set, by the nightly run.
+// - Only deliverables whose month is DOCS_FROM (YYYY-MM) or later are read.
+// - A doc with a tab named like "Refreshed" uses that tab (the current version); otherwise the first tab.
+// - Fills the article (Markdown), meta title, meta description and slug. Deliverables edited in the hub
+//   (updated_at after imported_at) only get their empty fields filled, the same rule as the sheets sync.
+// Needs the Google sign-in to include Google Docs (re-run `pnpm google:token --save` if it says access is missing).
+/* eslint-disable @typescript-eslint/no-explicit-any -- Docs API JSON is loosely typed */
+import { and, eq, gte, like } from 'drizzle-orm'
+import { clients, contentItems } from '../db/schema'
+import { db, getJson } from './common'
+import { googleToken } from './google'
+
+const SCOPE = 'https://www.googleapis.com/auth/documents.readonly'
+const FIELDS = ['content', 'metaTitle', 'metaDescription', 'urlSlug'] as const
+type Parsed = Record<(typeof FIELDS)[number], string | null>
+
+export type DocsResult = { read: number; updated: number; keptHubEdits: number; failed: { title: string; why: string }[] }
+
+export const docId = (url: string | null) => /docs\.google\.com\/document\/d\/([\w-]{20,})/.exec(url ?? '')?.[1] ?? null
+
+export async function syncDocs(opts: { write: boolean; from: string; only?: string; log?: (line: string) => void }): Promise<DocsResult> {
+  const log = opts.log ?? (() => {})
+  if (!/^\d{4}-\d{2}$/.test(opts.from)) throw new Error('DOCS_FROM must look like 2026-11')
+  const rows = await db.select({ item: contentItems, slug: clients.slug }).from(contentItems).innerJoin(clients, eq(clients.id, contentItems.clientId))
+    .where(and(like(contentItems.docUrl, '%docs.google.com/document/%'), gte(contentItems.period, `${opts.from}-01`), opts.only ? eq(clients.slug, opts.only) : undefined))
+  const res: DocsResult = { read: 0, updated: 0, keptHubEdits: 0, failed: [] }
+  log(`Reading ${rows.length} Google Docs (deliverables from ${opts.from} on)…`)
+
+  let next = 0
+  const worker = async () => {
+    while (next < rows.length) {
+      const { item: it } = rows[next++], id = docId(it.docUrl)
+      const name = it.title || it.keyword || it.id
+      if (!id) continue
+      let doc: any
+      try { doc = await fetchDoc(id) } catch (e) {
+        const why = e instanceof Error ? e.message : String(e)
+        if (/^403 .*(insufficient|scope)/i.test(why)) throw new Error('the Google sign-in has no Google Docs access yet: run `pnpm google:token --save` again')
+        res.failed.push({ title: name, why: /^40[34]/.test(why) ? 'no access to this doc, or it was deleted' : why }); continue
+      }
+      res.read++
+      const want = parseDoc(doc), edited = !it.importedAt || it.updatedAt > it.importedAt
+      const set: Partial<Parsed> = {}
+      for (const f of FIELDS) if (want[f] && want[f] !== it[f] && (!edited || !it[f])) set[f] = want[f]
+      if (!Object.keys(set).length) continue
+      res.updated++
+      if (edited) res.keptHubEdits++
+      if (!opts.write) continue
+      const now = new Date()
+      // same rule as the sheets sync: only an unedited deliverable gets stamped as synced
+      await db.update(contentItems).set(edited ? set : { ...set, importedAt: now, updatedAt: now }).where(eq(contentItems.id, it.id))
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  return res
+}
+
+// Docs allows about 300 reads a minute; wait and retry when it says slow down
+async function fetchDoc(id: string, tries = 4): Promise<any> {
+  const token = await googleToken(SCOPE)
+  try {
+    return await getJson(`https://docs.googleapis.com/v1/documents/${id}?includeTabsContent=true`, { headers: { authorization: `Bearer ${token}` } })
+  } catch (e) {
+    if (tries > 1 && e instanceof Error && /^(429|5\d\d) /.test(e.message)) { await new Promise((r) => setTimeout(r, 30_000)); return fetchDoc(id, tries - 1) }
+    throw e
+  }
+}
+
+// ---- Google Doc → Markdown ----
+
+const flatTabs = (tabs: any[] = []): any[] => tabs.flatMap((t) => [t, ...flatTabs(t.childTabs)])
+
+export function parseDoc(doc: any): Parsed {
+  const tabs = flatTabs(doc.tabs).map((t) => ({ title: String(t.tabProperties?.title ?? ''), md: toMarkdown(t.documentTab) }))
+    .filter((t) => t.md.replace(/\s/g, '').length > 200)
+  const tab = tabs.filter((t) => /refresh/i.test(t.title)).at(-1) ?? tabs[0]
+  return tab ? split(tab.md) : { content: null, metaTitle: null, metaDescription: null, urlSlug: null }
+}
+
+function toMarkdown(tab: any): string {
+  if (!tab?.body?.content) return ''
+  const lists = tab.lists ?? {}
+  const block = (els: any[]): string[] => els.flatMap((el) => {
+    if (el.paragraph) return [para(el.paragraph, lists)]
+    if (el.table) {
+      const rows = (el.table.tableRows ?? []).map((r: any) => (r.tableCells ?? []).map((c: any) => block(c.content ?? []).join(' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim()))
+      const width = Math.max(0, ...rows.map((r: string[]) => r.length))
+      if (!rows.length || !width) return []
+      // writers often type the header row in a body row with a blank row above it: drop blank rows
+      const kept = rows.filter((r: string[]) => r.some(Boolean)).map((r: string[]) => `| ${[...r, ...Array(width - r.length).fill('')].join(' | ')} |`)
+      return kept.length ? ['', kept[0], `|${' --- |'.repeat(width)}`, ...kept.slice(1), ''] : []
+    }
+    return []
+  })
+  return block(tab.body.content).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+function para(p: any, lists: any): string {
+  const style = String(p.paragraphStyle?.namedStyleType ?? '')
+  const level = style === 'TITLE' ? 1 : Number(/^HEADING_(\d)$/.exec(style)?.[1] ?? 0)
+  let text = (p.elements ?? []).map((e: any) => run(e.textRun, level > 0)).join('')
+  text = text.replace(/\u000b/g, ' ').replace(/\n/g, ' ').replace(/[ \t]+/g, ' ').trim()
+  // writers paste Markdown into docs (### **Question**): take it as written, without the escapes
+  text = text.replace(/\\([#*|_])/g, '$1').replace(/\*\*\*\*/g, '')
+  if (!text) return ''
+  if (level) return `${'#'.repeat(Math.min(level, 6))} ${text.replace(/\*\*/g, '')}`
+  if (/^#{1,6}\s/.test(text)) return text.replace(/\*\*/g, '')
+  if (p.bullet) {
+    const n = p.bullet.nestingLevel ?? 0, glyph = lists[p.bullet.listId]?.listProperties?.nestingLevels?.[n]?.glyphType
+    const item = text.replace(/^(\d+\.\s+)?#{1,6}\s+/, '').replace(/^\*\*(.+)\*\*$/, '**$1**')
+    return `${'  '.repeat(n)}${glyph && glyph !== 'GLYPH_TYPE_UNSPECIFIED' ? '1.' : '-'} ${item}`
+  }
+  return text
+}
+
+function run(r: any, heading: boolean): string {
+  if (!r?.content) return ''
+  const raw: string = r.content, s = r.textStyle ?? {}
+  const core = raw.trim()
+  if (!core) return raw
+  const lead = raw.slice(0, raw.indexOf(core[0])), tail = raw.slice(raw.lastIndexOf(core.at(-1)!) + 1)
+  let out = core
+  if (s.link?.url && /^https?:\/\//i.test(s.link.url)) out = `[${out.replace(/[[\]]/g, '')}](${s.link.url.replace(/[()\s]/g, encodeURIComponent)})`
+  if (s.bold && !heading) out = `**${out}**`
+  return lead + out + tail
+}
+
+// Pull the SEO block (meta title, description, slug) off the top; the article starts at the first main heading.
+const LABEL = /^(meta\s*title|meta\s*description|url\s*slug|slug|primary\s*keyword|secondary\s*keywords?|seo\s*metadata)\b[^:]*:?\s*(.*)$/i
+
+function split(md: string): Parsed {
+  const lines = md.split('\n'), plain = (l: string) => l.replace(/\*\*/g, '').replace(/^[-#\s]+/, '').trim()
+  const meta: Record<string, string> = {}
+  for (let i = 0; i < lines.length && i < 60; i++) {
+    const m = LABEL.exec(plain(lines[i]))
+    if (!m) continue
+    const key = m[1].toLowerCase().replace(/\s+/g, ' ')
+    let v = m[2].trim()
+    if (!v) for (let j = i + 1; j < lines.length && j < i + 4; j++) if (plain(lines[j])) { if (!LABEL.test(plain(lines[j]))) v = plain(lines[j]); break }
+    if (v && !meta[key]) meta[key] = v
+  }
+  const isMeta = (l: string) => LABEL.test(plain(l))
+  let start = lines.findIndex((l) => /^# /.test(l) && !isMeta(l))
+  if (start < 0) start = lines.findIndex((l) => /^#{1,6} /.test(l) && !isMeta(l))
+  let body = start >= 0 ? lines.slice(start) : lines.filter((l) => !isMeta(l))
+  body = body.filter((l, n, a) => !(n > 0 && !l.trim() && !a[n - 1].trim()))
+  const content = body.join('\n').trim()
+  const slug = (meta['url slug'] ?? meta.slug ?? '').replace(/^https?:\/\/[^/]+/, '').replace(/^\/+|\/+$/g, '')
+  return {
+    content: content.length > 200 ? content : null,
+    metaTitle: meta['meta title']?.slice(0, 200) || null,
+    metaDescription: meta['meta description']?.slice(0, 400) || null,
+    urlSlug: slug && /^[\w\-/]+$/.test(slug) ? slug : null,
+  }
+}

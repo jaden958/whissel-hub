@@ -14,7 +14,8 @@
     "db:studio": "drizzle-kit studio",
     "jobs:nightly": "tsx src/jobs/nightly.ts",
     "google:token": "tsx scripts/google-token.ts",
-    "sheets:import": "tsx src/jobs/importSheets.ts"
+    "sheets:import": "tsx src/jobs/importSheets.ts",
+    "docs:import": "tsx src/jobs/importDocs.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.3",

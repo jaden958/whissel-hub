@@ -59,8 +59,10 @@ export async function syncSheets(opts: { write: boolean; only?: string; log?: (l
           res.statusChanged++
         }
         if (Object.keys(set).length) res.updated++
-        // stamp it synced either way, so a later hub edit can be told apart
-        await tx.update(contentItems).set({ ...set, importedAt: now, updatedAt: now }).where(eq(contentItems.id, it.id))
+        // unedited: stamp it synced, so a later hub edit can be told apart. Edited: leave both times alone,
+        // or the next run would take it for unedited and overwrite the hub's changes.
+        if (!edited) await tx.update(contentItems).set({ ...set, importedAt: now, updatedAt: now }).where(eq(contentItems.id, it.id))
+        else if (Object.keys(set).length) await tx.update(contentItems).set(set).where(eq(contentItems.id, it.id))
       }
     })
   }
