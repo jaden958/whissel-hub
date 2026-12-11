@@ -16,6 +16,7 @@
     "google:token": "tsx scripts/google-token.ts",
     "sheets:import": "tsx src/jobs/importSheets.ts",
     "docs:import": "tsx src/jobs/importDocs.ts",
+    "images:pull": "tsx src/jobs/importPageImages.ts",
     "strategy:import": "tsx scripts/import-strategy.ts"
   },
   "dependencies": {

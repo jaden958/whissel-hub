@@ -23,7 +23,7 @@ export function ScrollSpy({ nav = '.strat-nav' }: { nav?: string }) {
         // keep the highlighted link visible inside the menu (only the menu scrolls, never the page)
         const m = menu as HTMLElement
         if (m.scrollHeight > m.clientHeight) {
-          const top = a.offsetTop // the menu is position: relative, so this is measured from its top
+          const top = a.offsetTop // the menu is sticky (positioned), so this is measured from its top
           if (top < m.scrollTop) m.scrollTop = top - 8
           else if (top + a.offsetHeight > m.scrollTop + m.clientHeight) m.scrollTop = top + a.offsetHeight - m.clientHeight + 8
         }

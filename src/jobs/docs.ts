@@ -4,12 +4,14 @@
 // - A doc with a tab named like "Refreshed" uses that tab (the current version); otherwise the first tab.
 // - Fills the article (Markdown), meta title, meta description and slug. Deliverables edited in the hub
 //   (updated_at after imported_at) only get their empty fields filled, the same rule as the sheets sync.
+// - Images in the doc are downloaded once into UPLOADS_DIR (src/lib/media.ts) and shown in the article as ![alt](/media/<item>/<file>).
 // Needs the Google sign-in to include Google Docs (re-run `pnpm google:token --save` if it says access is missing).
 /* eslint-disable @typescript-eslint/no-explicit-any -- Docs API JSON is loosely typed */
-import { and, eq, gte, like } from 'drizzle-orm'
+import { and, eq, gte, like, lte } from 'drizzle-orm'
 import { clients, contentItems } from '../db/schema'
 import { db, getJson } from './common'
 import { googleToken } from './google'
+import { saveDocImage } from '../lib/media'
 
 const SCOPE = 'https://www.googleapis.com/auth/documents.readonly'
 const FIELDS = ['content', 'metaTitle', 'metaDescription', 'urlSlug'] as const
@@ -19,11 +21,12 @@ export type DocsResult = { read: number; updated: number; keptHubEdits: number; 
 
 export const docId = (url: string | null) => /docs\.google\.com\/document\/d\/([\w-]{20,})/.exec(url ?? '')?.[1] ?? null
 
-export async function syncDocs(opts: { write: boolean; from: string; only?: string; log?: (line: string) => void }): Promise<DocsResult> {
+export async function syncDocs(opts: { write: boolean; from: string; to?: string; only?: string; log?: (line: string) => void }): Promise<DocsResult> {
   const log = opts.log ?? (() => {})
   if (!/^\d{4}-\d{2}$/.test(opts.from)) throw new Error('DOCS_FROM must look like 2026-11')
+  if (opts.to && !/^\d{4}-\d{2}$/.test(opts.to)) throw new Error('--to must look like 2026-12')
   const rows = await db.select({ item: contentItems, slug: clients.slug }).from(contentItems).innerJoin(clients, eq(clients.id, contentItems.clientId))
-    .where(and(like(contentItems.docUrl, '%docs.google.com/document/%'), gte(contentItems.period, `${opts.from}-01`), opts.only ? eq(clients.slug, opts.only) : undefined))
+    .where(and(like(contentItems.docUrl, '%docs.google.com/document/%'), gte(contentItems.period, `${opts.from}-01`), opts.to ? lte(contentItems.period, `${opts.to}-01`) : undefined, opts.only ? eq(clients.slug, opts.only) : undefined))
   const res: DocsResult = { read: 0, updated: 0, keptHubEdits: 0, failed: [] }
   log(`Reading ${rows.length} Google Docs (deliverables from ${opts.from} on)…`)
 
@@ -41,9 +44,13 @@ export async function syncDocs(opts: { write: boolean; from: string; only?: stri
         res.failed.push({ title: name, why: /^40[34]/.test(why) ? 'no access to this doc, or it was deleted' : why }); continue
       }
       res.read++
-      const want = parseDoc(doc), edited = !it.importedAt || it.updatedAt > it.importedAt
+      const want = parseDoc(doc)
+      if (want.content && opts.write) want.content = await placeImages(want.content, doc, it.id, (why) => res.failed.push({ title: `${name} (an image)`, why }))
+      const edited = !it.importedAt || it.updatedAt > it.importedAt
       const set: Partial<Parsed> = {}
       for (const f of FIELDS) if (want[f] && want[f] !== it[f] && (!edited || !it[f])) set[f] = want[f]
+      // an edited article still gets the doc's images when its text is the same apart from them
+      if (edited && want.content && it.content && want.content !== it.content && withoutImages(want.content) === withoutImages(it.content)) set.content = want.content
       if (!Object.keys(set).length) continue
       res.updated++
       if (edited) res.keptHubEdits++
@@ -57,9 +64,23 @@ export async function syncDocs(opts: { write: boolean; from: string; only?: stri
   return res
 }
 
+const withoutImages = (t: string) => t.replace(/!\[[^\]]*\]\([^)\s]*\)\n*/g, '').replace(/\s+/g, ' ').trim()
+
+// the doc's images: ![alt](gdoc-image:<objectId>) → the saved copy's address; an image that can't be saved is left out
+async function placeImages(md: string, doc: any, itemId: string, fail: (why: string) => void) {
+  const objects: Record<string, any> = Object.assign({}, ...flatTabs(doc.tabs).map((t) => t.documentTab?.inlineObjects ?? {}))
+  const refs = [...new Set([...md.matchAll(/\(gdoc-image:([^)\s]+)\)/g)].map((m) => m[1]))]
+  const urls = new Map<string, string | null>()
+  for (const id of refs) {
+    const uri = objects[id]?.inlineObjectProperties?.embeddedObject?.imageProperties?.contentUri
+    try { urls.set(id, uri ? await saveDocImage(itemId, id, uri) : null) } catch (e) { urls.set(id, null); fail(e instanceof Error ? e.message : String(e)) }
+  }
+  return md.replace(/!\[([^\]]*)\]\(gdoc-image:([^)\s]+)\)/g, (_, alt, id) => (urls.get(id) ? `![${alt}](${urls.get(id)})` : '')).replace(/\n{3,}/g, '\n\n')
+}
+
 // Docs allows about 300 reads a minute; wait and retry when it says slow down. Also retried: "API has not been used",
 // which Google sends for a few minutes after the API is switched on, until every server knows.
-async function fetchDoc(id: string, tries = 4): Promise<any> {
+export async function fetchDoc(id: string, tries = 4): Promise<any> {
   const token = await googleToken(SCOPE)
   try {
     return await getJson(`https://docs.googleapis.com/v1/documents/${id}?includeTabsContent=true`, { headers: { authorization: `Bearer ${token}` } })
@@ -82,9 +103,9 @@ export function parseDoc(doc: any): Parsed {
 
 export function toMarkdown(tab: any): string {
   if (!tab?.body?.content) return ''
-  const lists = tab.lists ?? {}
+  const lists = tab.lists ?? {}, objects = tab.inlineObjects ?? {}
   const block = (els: any[]): string[] => els.flatMap((el) => {
-    if (el.paragraph) return [para(el.paragraph, lists)]
+    if (el.paragraph) return [para(el.paragraph, lists, objects)]
     if (el.table) {
       const rows = (el.table.tableRows ?? []).map((r: any) => (r.tableCells ?? []).map((c: any) => block(c.content ?? []).join(' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim()))
       const width = Math.max(0, ...rows.map((r: string[]) => r.length))
@@ -98,14 +119,23 @@ export function toMarkdown(tab: any): string {
   return block(tab.body.content).join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-function para(p: any, lists: any): string {
+function para(p: any, lists: any, objects: any): string {
   const style = String(p.paragraphStyle?.namedStyleType ?? '')
   const level = style === 'TITLE' ? 1 : Number(/^HEADING_(\d)$/.exec(style)?.[1] ?? 0)
+  // images sit in their own paragraph in the Markdown, before the paragraph's text
+  const images = (p.elements ?? []).flatMap((e: any) => {
+    const id = e.inlineObjectElement?.inlineObjectId, o = id && objects[id]?.inlineObjectProperties?.embeddedObject
+    if (!o?.imageProperties) return []
+    const alt = String(o.description || o.title || '').replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+    return [`![${alt}](gdoc-image:${id})`]
+  })
+  const img = images.length ? `${images.join('\n\n')}\n\n` : ''
   let text = (p.elements ?? []).map((e: any) => run(e.textRun, level > 0)).join('')
   text = text.replace(/\u000b/g, ' ').replace(/\n/g, ' ').replace(/[ \t]+/g, ' ').trim()
   // writers paste Markdown into docs (### **Question**): take it as written, without the escapes
   text = text.replace(/\\([#*|_])/g, '$1').replace(/\*\*\*\*/g, '')
-  if (!text) return ''
+  if (!text) return img.trim()
+  if (img) return img + para({ ...p, elements: (p.elements ?? []).filter((e: any) => !e.inlineObjectElement) }, lists, objects)
   if (level) return `${'#'.repeat(Math.min(level, 6))} ${text.replace(/\*\*/g, '')}`
   if (/^#{1,6}\s/.test(text)) return text.replace(/\*\*/g, '')
   if (p.bullet) {

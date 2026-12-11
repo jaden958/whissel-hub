@@ -140,6 +140,7 @@ export const onboardingSteps = pgTable('onboarding_steps', {
 
 // ───────────────────────────────────────────── deliverables (SEO and Marketing)
 // status only changes through src/lib/workflow.ts, which enforces the QA order (writer → Mark → Jaden → client)
+export type PageImage = { src: string; alt: string; from: string; featured?: boolean }
 export const contentItems = pgTable('content_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
@@ -159,6 +160,8 @@ export const contentItems = pgTable('content_items', {
   linkedUrl: text('linked_url'), // the page a GBP post points to
   docUrl: text('doc_url'),
   liveUrl: text('live_url'),
+  pageImages: jsonb('page_images').$type<PageImage[]>(), // the images on the live page (src/jobs/pageImages.ts), saved copies under /media
+  pageImagesAt: timestamp('page_images_at', { withTimezone: true }),
   refreshStatus: text('refresh_status'),
   indexStatus: text('index_status').notNull().default('unknown'),
   publishDate: date('publish_date'),

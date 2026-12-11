@@ -160,6 +160,24 @@ export async function ItemPage({ id, sp }: { id: string; sp: ItemSP }) {
               )}
             </article>
           )}
+          {!editing && i.kind !== 'gbp' && !mk && (
+            <section className="panel" id="images">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="m-0">Images{i.pageImages?.length ? <span className="sm ml-2 font-normal">{i.pageImages.length}</span> : null}</h2>
+                {i.pageImagesAt && <span className="sm">From the live page, {shortDay(i.pageImagesAt.toISOString().slice(0, 10))}</span>}
+              </div>
+              {i.pageImages?.length ? (
+                <div className="img-grid">
+                  {i.pageImages.map((im) => (
+                    <figure key={im.src}>
+                      <a href={im.src} target="_blank" rel="noopener noreferrer">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={im.src} alt={im.alt} loading="lazy" /></a>
+                      <figcaption>{im.featured && <span className="pill pill-orange mr-1">Featured</span>}{im.alt ? im.alt : <span className="pill pill-red">No alt text</span>}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ) : <p className="sm m-0">{i.liveUrl ? (i.pageImagesAt ? 'No images on the live page.' : 'Not pulled from the live page yet.') : 'Pulled from the live page once it’s up.'}</p>}
+            </section>
+          )}
           {!editing && (!mk || i.kind === 'landing') && (i.metaTitle || i.metaDescription) && <section><div className="boxh">How it could look on Google</div><Serp site={c.website} slug={i.urlSlug} title={i.metaTitle} desc={i.metaDescription} /></section>}
           {!editing && PLAN_OPEN.includes(i.status) && (
             <details className="text-sm"><summary className="sm cursor-pointer">Delete this {typeOne(c, i.kind)}</summary>

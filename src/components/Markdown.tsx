@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 
 // Markdown → React, safely: text is never treated as HTML. Supports headings, lists, quotes, tables, rules,
-// **bold**, *italic*, `code` and [links](https://…) (only http/https links become links).
+// **bold**, *italic*, `code`, [links](https://…) (only http/https links become links) and ![images](/media/…)
+// (only images the hub saved itself, see src/lib/media.ts).
 const safeHref = (u: string) => (/^https?:\/\//i.test(u.trim()) ? u.trim() : null)
+const image = /^\s*!\[([^\]]*)\]\((\/media\/[\w-]+\/[\w.-]+)\)\s*$/
 
 function inline(text: string, key: string): ReactNode[] {
   const re = /\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|`([^`]+)`/g
@@ -28,6 +30,8 @@ export function Markdown({ text, className = 'article' }: { text: string | null 
   while (i < lines.length) {
     const line = lines[i], k = `b${b++}`
     if (!line.trim()) { i++; continue }
+    const img = image.exec(line)
+    if (img) { out.push(<p key={k} className="article-img"><img src={img[2]} alt={img[1]} loading="lazy" /></p>); i++; continue }
     const h = /^(#{1,6})\s+(.*)$/.exec(line)
     if (h) { const level = Math.min(6, h[1].length + 1), H = `h${level}` as 'h2'; out.push(<H key={k}>{inline(h[2], k)}</H>); i++; continue }
     if (li.test(line)) {
@@ -55,7 +59,7 @@ export function Markdown({ text, className = 'article' }: { text: string | null 
       continue
     }
     const para: ReactNode[] = []
-    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>\s?|\s*\|)/.test(lines[i]) && !li.test(lines[i])) {
+    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>\s?|\s*\|)/.test(lines[i]) && !li.test(lines[i]) && !image.test(lines[i])) {
       if (para.length) para.push(<br key={`br${para.length}`} />)
       para.push(...inline(lines[i++], `${k}p${para.length}`))
     }

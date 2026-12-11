@@ -50,6 +50,13 @@
       "when": 1797016983313,
       "tag": "0006_strategy_briefs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797024164734,
+      "tag": "0007_page_images",
+      "breakpoints": true
     }
   ]
 }

@@ -95,7 +95,9 @@ If nothing is wrong, answer verdict "verified" with no notes. If there is any no
 // the text a reviewer would read for this deliverable; empty = nothing to check yet
 export const itemText = (i: Item) => (i.kind === 'gbp' ? i.body : i.content)?.trim() ?? ''
 // changes whenever anything the AI looks at changes, so the same work isn't checked twice
-export const reviewHash = (i: Item) => sha([i.kind, i.keyword, i.title, i.metaTitle, i.metaDescription, i.urlSlug, i.body, i.content, i.cta, i.linkedUrl])
+// (images don't count: the check reads text, so adding or swapping an image doesn't make a check out of date)
+const noImages = (t: string | null) => t?.replace(/!\[[^\]]*\]\([^)\s]*\)\n*/g, '').trim() ?? null
+export const reviewHash = (i: Item) => sha([i.kind, i.keyword, i.title, i.metaTitle, i.metaDescription, i.urlSlug, i.body, noImages(i.content), i.cta, i.linkedUrl])
 
 function describe(i: Item) {
   const lines = [
